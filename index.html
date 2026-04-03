@@ -1,0 +1,4120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI VS Wordle</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-a: #07111f;
+      --bg-b: #12314b;
+      --bg-c: #1f5f6c;
+      --panel: rgba(7, 17, 31, 0.78);
+      --panel-border: rgba(247, 236, 214, 0.16);
+      --text: #f7ecd6;
+      --muted: #9cb7c5;
+      --accent: #ff9b54;
+      --accent-strong: #ff7a18;
+      --accent-cool: #57d7bd;
+      --danger: #ff6f61;
+      --success: #82df8a;
+      --warning: #ffd166;
+      --tile-empty: rgba(255, 255, 255, 0.05);
+      --tile-border: rgba(255, 255, 255, 0.12);
+      --tile-correct: #4fa66e;
+      --tile-present: #c7a038;
+      --tile-absent: rgba(108, 124, 139, 0.62);
+      --shadow: 0 28px 80px rgba(0, 0, 0, 0.34);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      min-height: 100%;
+      color: var(--text);
+      font-family: "Avenir Next", "Trebuchet MS", "Segoe UI", sans-serif;
+      background:
+        radial-gradient(circle at top left, rgba(255, 155, 84, 0.24), transparent 30%),
+        radial-gradient(circle at top right, rgba(87, 215, 189, 0.2), transparent 28%),
+        linear-gradient(135deg, var(--bg-a), var(--bg-b) 45%, var(--bg-c));
+    }
+
+    body::before,
+    body::after {
+      content: "";
+      position: fixed;
+      inset: auto;
+      width: 280px;
+      height: 280px;
+      border-radius: 999px;
+      pointer-events: none;
+      filter: blur(32px);
+      opacity: 0.28;
+      z-index: 0;
+    }
+
+    body::before {
+      top: 60px;
+      right: -60px;
+      background: rgba(255, 122, 24, 0.45);
+    }
+
+    body::after {
+      bottom: -70px;
+      left: -70px;
+      background: rgba(87, 215, 189, 0.42);
+    }
+
+    button,
+    input,
+    select,
+    textarea {
+      font: inherit;
+    }
+
+    .shell {
+      position: relative;
+      z-index: 1;
+      width: min(1440px, calc(100% - 32px));
+      margin: 20px auto 28px;
+      display: grid;
+      gap: 18px;
+    }
+
+    .panel {
+      position: relative;
+      overflow: hidden;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 24px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(14px);
+      animation: panel-rise 0.55s ease both;
+    }
+
+    .panel::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), transparent 30%);
+      pointer-events: none;
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: 1fr;
+      justify-items: center;
+      padding: 28px;
+    }
+
+    .hero-copy {
+      display: grid;
+      justify-items: center;
+      text-align: center;
+      width: 100%;
+    }
+
+    .hero-lockup {
+      position: relative;
+      width: min(100%, 540px);
+      margin: 16px 0 0;
+      padding-bottom: clamp(2.8rem, 5.2vw, 5rem);
+      line-height: 1;
+    }
+
+    .hero-lockup-image {
+      display: block;
+      width: 100%;
+      height: auto;
+      filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.28));
+    }
+
+    .hero-lockup-title {
+      position: absolute;
+      left: 50%;
+      bottom: 0;
+      transform: translateX(-56%);
+      width: max-content;
+      max-width: calc(100% - 12px);
+      margin: 0;
+      padding: 0 0 4px;
+      text-align: center;
+      white-space: nowrap;
+      color: #fbf1da;
+      font-family: "Cinzel", "Palatino Linotype", "Book Antiqua", serif;
+      font-weight: 700;
+      font-size: clamp(2.7rem, 5.65vw, 5.4rem);
+      line-height: 0.9;
+      letter-spacing: -0.015em;
+      text-shadow:
+        0 2px 0 rgba(52, 40, 23, 0.34),
+        0 8px 20px rgba(0, 0, 0, 0.22),
+        0 0 22px rgba(251, 241, 218, 0.26);
+    }
+
+    .top-grid,
+    .main-grid {
+      display: grid;
+      gap: 18px;
+    }
+
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    .panel-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      padding: 22px 22px 0;
+    }
+
+    .panel-head h2 {
+      margin: 0;
+      font-size: 1.15rem;
+      font-family: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", serif;
+      letter-spacing: 0.01em;
+    }
+
+    .panel-head p {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 0.94rem;
+      line-height: 1.5;
+    }
+
+    .panel-body {
+      padding: 18px 22px 22px;
+      display: grid;
+      gap: 16px;
+    }
+
+    .disclosure-panel {
+      overflow: hidden;
+    }
+
+    .wordle-side-panel {
+      width: 78px;
+      height: 100%;
+      transition: width 220ms ease;
+      align-self: stretch;
+    }
+
+    .wordle-side-panel[open] {
+      width: clamp(320px, 31vw, 430px);
+    }
+
+    .disclosure-panel > summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 18px 22px;
+      cursor: pointer;
+      user-select: none;
+      transition: background 160ms ease;
+    }
+
+    .disclosure-panel > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .disclosure-panel > summary:hover {
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    .disclosure-panel > summary:focus-visible {
+      outline: 2px solid rgba(87, 215, 189, 0.7);
+      outline-offset: -2px;
+    }
+
+    .panel-summary-copy {
+      display: grid;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .panel-summary-title {
+      margin: 0;
+      font-size: 1.15rem;
+      font-family: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", serif;
+      letter-spacing: 0.01em;
+      color: var(--text);
+    }
+
+    .panel-summary-description {
+      color: var(--muted);
+      font-size: 0.94rem;
+      line-height: 1.5;
+    }
+
+    .panel-summary-meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .panel-summary-state {
+      padding: 7px 11px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--muted);
+      font-size: 0.72rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .panel-summary-icon {
+      width: 42px;
+      height: 42px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      transition: transform 180ms ease, background 160ms ease, border-color 160ms ease;
+    }
+
+    .panel-summary-icon::before {
+      content: "";
+      width: 10px;
+      height: 10px;
+      border-right: 2px solid rgba(247, 236, 214, 0.78);
+      border-bottom: 2px solid rgba(247, 236, 214, 0.78);
+      transform: rotate(45deg) translateY(-1px);
+    }
+
+    .disclosure-panel[open] .panel-summary-icon {
+      transform: rotate(180deg);
+      background: rgba(87, 215, 189, 0.12);
+      border-color: rgba(87, 215, 189, 0.3);
+    }
+
+    .wordle-side-panel:not([open]) > summary {
+      height: 100%;
+      padding: 18px 10px 16px;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 16px;
+    }
+
+    .wordle-side-panel:not([open]) .panel-summary-copy {
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      justify-items: center;
+      gap: 12px;
+      flex: 1;
+    }
+
+    .wordle-side-panel:not([open]) .panel-summary-title {
+      font-size: 1rem;
+      text-align: center;
+    }
+
+    .wordle-side-panel:not([open]) .panel-summary-description,
+    .wordle-side-panel:not([open]) .panel-summary-state {
+      display: none;
+    }
+
+    .wordle-side-panel:not([open]) .panel-summary-meta {
+      order: -1;
+      width: 100%;
+      align-self: flex-start;
+      justify-content: center;
+    }
+
+    .wordle-side-panel:not([open]) .panel-summary-icon {
+      transform: rotate(-90deg);
+    }
+
+    .panel-disclosure-body {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows 220ms ease;
+    }
+
+    .disclosure-panel[open] .panel-disclosure-body {
+      grid-template-rows: 1fr;
+    }
+
+    .panel-disclosure-inner {
+      min-height: 0;
+      overflow: hidden;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .fields {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .field {
+      display: grid;
+      gap: 8px;
+    }
+
+    .field.wide {
+      grid-column: 1 / -1;
+    }
+
+    .field-note,
+    .mini-note {
+      color: var(--muted);
+      font-size: 0.84rem;
+      line-height: 1.5;
+    }
+
+    .field-help-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 12px;
+    }
+
+    .connection-model-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(220px, 0.9fr);
+      gap: 10px;
+      align-items: end;
+    }
+
+    .connection-secondary-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .board-action-row,
+    .button-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .board-action-row {
+      align-items: center;
+    }
+
+    .board-action-row button {
+      align-self: auto;
+    }
+
+    .action-log-shell {
+      display: grid;
+      gap: 12px;
+      margin-top: 6px;
+    }
+
+    .action-log-label {
+      color: #a9bdd0;
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    .action-log {
+      min-height: 260px;
+      max-height: 340px;
+      overflow: auto;
+      padding: 18px 28px;
+      border-radius: 28px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background:
+        linear-gradient(180deg, rgba(28, 46, 66, 0.92), rgba(24, 39, 57, 0.96));
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.03),
+        0 16px 32px rgba(0, 0, 0, 0.18);
+      font-family: "SFMono-Regular", "SFMono", "IBM Plex Mono", "Consolas", monospace;
+    }
+
+    .action-log.empty {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: rgba(206, 220, 233, 0.68);
+      font-style: italic;
+    }
+
+    .action-log-entry {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 14px;
+      align-items: start;
+      padding: 14px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .action-log-entry:first-child {
+      padding-top: 2px;
+    }
+
+    .action-log-entry:last-child {
+      padding-bottom: 2px;
+      border-bottom: none;
+    }
+
+    .action-log-time {
+      color: #91a8bb;
+      font-style: italic;
+      white-space: nowrap;
+    }
+
+    .action-log-body {
+      color: #dfe9f2;
+      line-height: 1.55;
+      word-break: break-word;
+    }
+
+    .action-log-entry.thinking .action-log-body {
+      color: #cdd8e3;
+      font-style: italic;
+    }
+
+    .action-log-entry.warn .action-log-body {
+      color: #ffd996;
+    }
+
+    .action-log-entry.error .action-log-body {
+      color: #ffb2a6;
+    }
+
+    label {
+      font-size: 0.84rem;
+      color: var(--muted);
+      letter-spacing: 0.01em;
+    }
+
+    input,
+    select,
+    textarea {
+      width: 100%;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      border-radius: 14px;
+      padding: 12px 14px;
+      outline: none;
+      transition: border-color 140ms ease, transform 140ms ease, background 140ms ease;
+    }
+
+    input:focus,
+    select:focus,
+    textarea:focus {
+      border-color: rgba(87, 215, 189, 0.65);
+      background: rgba(255, 255, 255, 0.09);
+      transform: translateY(-1px);
+    }
+
+    select option {
+      color: #142131;
+      background: #f7ecd6;
+    }
+
+    textarea {
+      min-height: 170px;
+      resize: vertical;
+    }
+
+    .select-shell {
+      position: relative;
+    }
+
+    .select-shell::after {
+      content: "";
+      position: absolute;
+      right: 16px;
+      top: 50%;
+      width: 10px;
+      height: 10px;
+      border-right: 2px solid rgba(247, 236, 214, 0.68);
+      border-bottom: 2px solid rgba(247, 236, 214, 0.68);
+      transform: translateY(-65%) rotate(45deg);
+      pointer-events: none;
+    }
+
+    .select-shell select {
+      appearance: none;
+      padding-right: 42px;
+    }
+
+    .checkbox-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: var(--muted);
+      line-height: 1.4;
+    }
+
+    .checkbox-chip.disabled {
+      opacity: 0.7;
+    }
+
+    input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      padding: 0;
+      border-radius: 4px;
+      accent-color: var(--accent-cool);
+      transform: none;
+    }
+
+    button {
+      border: 0;
+      border-radius: 14px;
+      padding: 12px 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 140ms ease, box-shadow 140ms ease, opacity 140ms ease, background 140ms ease;
+    }
+
+    button:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.18);
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+      color: #1c1208;
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .btn-ghost {
+      background: rgba(87, 215, 189, 0.12);
+      color: var(--accent-cool);
+      border: 1px solid rgba(87, 215, 189, 0.25);
+    }
+
+    .btn-danger {
+      background: rgba(255, 111, 97, 0.14);
+      color: #ffd4cd;
+      border: 1px solid rgba(255, 111, 97, 0.28);
+    }
+
+    .provider-picker {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .provider-card {
+      padding: 14px 14px 13px;
+      text-align: left;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.03));
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      min-height: 90px;
+    }
+
+    .provider-card strong {
+      display: block;
+      font-size: 0.95rem;
+      margin-bottom: 6px;
+    }
+
+    .provider-card span {
+      display: block;
+      color: var(--muted);
+      font-size: 0.82rem;
+      line-height: 1.45;
+    }
+
+    .provider-card.active {
+      border-color: rgba(255, 155, 84, 0.52);
+      background: linear-gradient(180deg, rgba(255, 155, 84, 0.2), rgba(87, 215, 189, 0.08));
+      box-shadow: inset 0 0 0 1px rgba(255, 155, 84, 0.22), 0 12px 28px rgba(0, 0, 0, 0.16);
+    }
+
+    .provider-card.active span {
+      color: rgba(247, 236, 214, 0.84);
+    }
+
+    .status-line {
+      padding: 14px 16px;
+      border-radius: 18px;
+      background: linear-gradient(135deg, rgba(87, 215, 189, 0.09), rgba(255, 255, 255, 0.04));
+      border: 1px solid rgba(87, 215, 189, 0.2);
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .status-line strong {
+      color: var(--text);
+    }
+
+    .status-line.busy {
+      border-color: rgba(255, 209, 102, 0.28);
+      background: linear-gradient(135deg, rgba(255, 209, 102, 0.11), rgba(255, 255, 255, 0.04));
+    }
+
+    .status-line.warn {
+      border-color: rgba(255, 209, 102, 0.28);
+    }
+
+    .status-line.error {
+      border-color: rgba(255, 111, 97, 0.28);
+    }
+
+    .hud {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .stat {
+      padding: 14px 14px 12px;
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .stat span {
+      display: block;
+      font-size: 0.75rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 7px;
+    }
+
+    .stat strong {
+      display: block;
+      font-size: 1.08rem;
+      letter-spacing: -0.02em;
+    }
+
+    .game-panel,
+    .trace-panel,
+    .log-panel {
+      min-width: 0;
+    }
+
+    .arena {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .board-card {
+      display: grid;
+      gap: 14px;
+      padding: 16px;
+      border-radius: 20px;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .board-card header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .board-card h3 {
+      margin: 0;
+      font-size: 1rem;
+    }
+
+    .board-card p {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 0.84rem;
+      line-height: 1.45;
+    }
+
+    .board-chip {
+      padding: 7px 11px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .board-chip.win {
+      border-color: rgba(130, 223, 138, 0.28);
+      color: #d7f6db;
+      background: rgba(130, 223, 138, 0.12);
+    }
+
+    .board-chip.loss {
+      border-color: rgba(255, 111, 97, 0.3);
+      color: #ffd4cd;
+      background: rgba(255, 111, 97, 0.14);
+    }
+
+    .board-chip.pending {
+      border-color: rgba(255, 209, 102, 0.32);
+      color: #fff0bf;
+      background: rgba(255, 209, 102, 0.12);
+      animation: busy-pulse 1s ease-in-out infinite;
+    }
+
+    .board-grid {
+      display: grid;
+      grid-template-rows: repeat(6, 1fr);
+      gap: 8px;
+    }
+
+    .board-row {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .tile {
+      aspect-ratio: 1 / 1;
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      background: var(--tile-empty);
+      border: 1px solid var(--tile-border);
+      color: var(--text);
+      font-weight: 700;
+      font-size: clamp(1rem, 2vw, 1.35rem);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .tile.active {
+      border-color: rgba(255, 155, 84, 0.4);
+      background: rgba(255, 155, 84, 0.08);
+    }
+
+    .tile.correct {
+      background: rgba(79, 166, 110, 0.88);
+      border-color: rgba(79, 166, 110, 0.95);
+      color: #f4fff7;
+    }
+
+    .tile.present {
+      background: rgba(199, 160, 56, 0.84);
+      border-color: rgba(199, 160, 56, 0.92);
+      color: #fff8de;
+    }
+
+    .tile.absent {
+      background: rgba(108, 124, 139, 0.6);
+      border-color: rgba(108, 124, 139, 0.82);
+      color: rgba(247, 236, 214, 0.9);
+    }
+
+    .knowledge-strip {
+      display: grid;
+      gap: 7px;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    .knowledge-strip strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .board-controls {
+      display: grid;
+      gap: 12px;
+      padding: 14px;
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .input-inline-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .ai-note {
+      padding: 14px 15px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: #d8e4ee;
+      line-height: 1.55;
+      min-height: 88px;
+      white-space: pre-wrap;
+    }
+
+    .live-trace {
+      min-height: 260px;
+      height: 320px;
+      max-height: 320px;
+      overflow: auto;
+      padding: 14px 15px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 0.84rem;
+      line-height: 1.5;
+      color: #d8e4ee;
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    }
+
+    .live-trace.empty {
+      color: var(--muted);
+      font-family: inherit;
+    }
+
+    .reasoning-bytes {
+      align-self: flex-start;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .tool-list {
+      display: grid;
+      gap: 10px;
+    }
+
+    .tool-item {
+      padding: 12px 14px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .tool-item strong {
+      display: block;
+      margin-bottom: 6px;
+      color: var(--text);
+    }
+
+    .tool-item span {
+      color: var(--muted);
+      font-size: 0.84rem;
+      line-height: 1.5;
+    }
+
+    .log-actions {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: center;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .log {
+      min-height: 260px;
+      height: 320px;
+      max-height: 320px;
+      overflow: auto;
+      display: grid;
+      gap: 10px;
+      padding-right: 4px;
+    }
+
+    .log-entry {
+      padding: 14px 15px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      animation: fade-slide 0.28s ease both;
+    }
+
+    .log-entry header {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+      color: var(--muted);
+      font-size: 0.8rem;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
+
+    .log-entry strong {
+      color: var(--text);
+      font-size: 0.9rem;
+      text-transform: none;
+      letter-spacing: 0;
+    }
+
+    .log-entry pre {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 0.84rem;
+      line-height: 1.5;
+      color: #d8e4ee;
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    }
+
+    .log-entry.info {
+      border-color: rgba(87, 215, 189, 0.18);
+    }
+
+    .log-entry.success {
+      border-color: rgba(130, 223, 138, 0.22);
+    }
+
+    .log-entry.warn {
+      border-color: rgba(255, 209, 102, 0.26);
+    }
+
+    .log-entry.error {
+      border-color: rgba(255, 111, 97, 0.28);
+    }
+
+    .footer-note {
+      padding: 0 6px;
+      color: rgba(247, 236, 214, 0.78);
+      font-size: 0.9rem;
+      line-height: 1.5;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    @keyframes panel-rise {
+      from {
+        transform: translateY(14px);
+        opacity: 0;
+      }
+      to {
+        transform: translateY(0);
+        opacity: 1;
+      }
+    }
+
+    @keyframes fade-slide {
+      from {
+        transform: translateY(6px);
+        opacity: 0;
+      }
+      to {
+        transform: translateY(0);
+        opacity: 1;
+      }
+    }
+
+    @keyframes busy-pulse {
+      0%, 100% {
+        transform: scale(1);
+        box-shadow: 0 0 0 rgba(255, 209, 102, 0);
+      }
+      50% {
+        transform: scale(1.03);
+        box-shadow: 0 0 0 8px rgba(255, 209, 102, 0.04);
+      }
+    }
+
+    @media (max-width: 1120px) {
+      .workspace-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .hero-lockup {
+        width: min(100%, 620px);
+      }
+
+      .wordle-side-panel,
+      .wordle-side-panel[open] {
+        width: auto;
+      }
+
+      .wordle-side-panel:not([open]) > summary {
+        height: auto;
+        padding: 18px 22px;
+        flex-direction: row;
+        align-items: center;
+      }
+
+      .wordle-side-panel:not([open]) .panel-summary-copy {
+        writing-mode: horizontal-tb;
+        transform: none;
+        justify-items: start;
+        gap: 6px;
+        flex: initial;
+      }
+
+      .wordle-side-panel:not([open]) .panel-summary-title {
+        text-align: left;
+      }
+
+      .wordle-side-panel:not([open]) .panel-summary-state {
+        display: inline-flex;
+      }
+    }
+
+    @media (max-width: 900px) {
+      .arena {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 760px) {
+      .shell {
+        width: min(100% - 20px, 1440px);
+        margin-top: 10px;
+      }
+
+      .hero,
+      .panel-head,
+      .disclosure-panel > summary,
+      .panel-body {
+        padding-left: 16px;
+        padding-right: 16px;
+      }
+
+      .panel-summary-meta {
+        gap: 8px;
+        justify-content: space-between;
+      }
+
+      .disclosure-panel > summary {
+        align-items: flex-start;
+      }
+
+      .fields,
+      .hud,
+      .provider-picker,
+      .connection-model-row,
+      .connection-secondary-row,
+      .input-inline-row {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <section class="panel hero">
+      <div class="hero-copy">
+        <h1 class="hero-lockup">
+          <img src="AgentVS-soft.png" alt="AI VS" class="hero-lockup-image">
+          <span class="hero-lockup-title">Wordle</span>
+        </h1>
+      </div>
+    </section>
+
+    <div class="top-grid">
+      <details class="panel disclosure-panel" id="connectionPanel" open>
+        <summary>
+          <span class="panel-summary-copy">
+            <span class="panel-summary-title">OpenAI-Compatible Connection</span>
+            <span class="panel-summary-description">Configure the endpoint the Wordle AI will use for connection checks, reasoning tests, and tool-driven play.</span>
+          </span>
+          <span class="panel-summary-meta">
+            <span class="panel-summary-state" id="connectionPanelState">Expanded</span>
+            <span class="panel-summary-icon" aria-hidden="true"></span>
+          </span>
+        </summary>
+        <div class="panel-disclosure-body">
+          <div class="panel-disclosure-inner">
+            <div class="panel-body">
+              <div class="fields">
+                <div class="field wide">
+                  <label>Provider</label>
+                  <div class="provider-picker" id="providerPicker" role="group" aria-label="Provider picker">
+                    <button class="provider-card" data-provider="llama_cpp" type="button">
+                      <strong>Local llama.cpp</strong>
+                      <span>Fast local testing against an OpenAI-compatible server.</span>
+                    </button>
+                    <button class="provider-card" data-provider="openrouter" type="button">
+                      <strong>OpenRouter</strong>
+                      <span>Hosted routing with optional free-model preference.</span>
+                    </button>
+                    <button class="provider-card" data-provider="generic" type="button">
+                      <strong>Generic</strong>
+                      <span>Any OpenAI-compatible endpoint with chat or responses support.</span>
+                    </button>
+                  </div>
+                </div>
+                <div class="field">
+                  <label id="apiKeyLabel" for="apiKeyInput">API Key</label>
+                  <input id="apiKeyInput" type="password" spellcheck="false" autocomplete="off" placeholder="Optional for local endpoints">
+                </div>
+                <div class="field">
+                  <label for="endpointInput">Base URL or Endpoint URL</label>
+                  <input id="endpointInput" type="url" spellcheck="false" autocomplete="off" placeholder="https://example.com/v1">
+                </div>
+                <div class="field wide">
+                  <div class="connection-model-row">
+                    <div class="field">
+                      <label for="modelCatalogSelect">Model Catalog</label>
+                      <div class="select-shell">
+                        <select id="modelCatalogSelect">
+                          <option value="">Load models to browse available IDs</option>
+                        </select>
+                      </div>
+                    </div>
+                    <button id="refreshModelsButton" class="btn-secondary" type="button">Load Models</button>
+                    <div class="field">
+                      <label for="modelInput">Model ID</label>
+                      <input id="modelInput" type="text" spellcheck="false" autocomplete="off" placeholder="Leave blank to auto-select when supported">
+                    </div>
+                  </div>
+                  <div class="connection-secondary-row">
+                    <div>
+                      <label class="checkbox-chip" id="preferFreeModelsWrap">
+                        <input id="preferFreeModelsCheckbox" type="checkbox">
+                        <span>Prefer free OpenRouter models</span>
+                      </label>
+                    </div>
+                    <button id="testConnectionButton" class="btn-secondary" type="button">Test Connection</button>
+                  </div>
+                  <div id="modelCatalogStatus" class="field-note">No model catalog loaded.</div>
+                  <div id="modelInputNote" class="field-note">Leave blank to auto-select when supported.</div>
+                </div>
+                <div class="field">
+                  <label for="maxTokensInput">Max Tokens</label>
+                  <input id="maxTokensInput" type="number" min="1" step="1" inputmode="numeric" value="16000">
+                </div>
+                <div class="field">
+                  <label for="temperatureInput">Temperature</label>
+                  <input id="temperatureInput" type="number" min="0" step="0.1" inputmode="decimal" value="0.2">
+                </div>
+                <div class="field wide">
+                  <div class="field-help-row">
+                    <label for="disableThinkingCheckbox">Thinking Control</label>
+                  </div>
+                  <div class="button-row">
+                    <button id="testThinkingToggleButton" class="btn-secondary" type="button">Test Thinking Toggle</button>
+                    <button id="testReasoningButton" class="btn-secondary" type="button">Test Reasoning</button>
+                  </div>
+                  <label class="checkbox-chip disabled" id="disableThinkingWrap">
+                    <input id="disableThinkingCheckbox" type="checkbox" disabled>
+                    <span id="disableThinkingLabel">Disable thinking when supported. Run Test Thinking Toggle first.</span>
+                  </label>
+                </div>
+              </div>
+              <div class="status-line" id="connectionStatus">
+                <strong>Connection:</strong> Waiting for endpoint. Load a model catalog or type a model ID to begin.
+              </div>
+            </div>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <div class="main-grid">
+      <div class="workspace-grid">
+        <details class="panel disclosure-panel wordle-side-panel" id="wordleControlsPanel">
+          <summary>
+            <span class="panel-summary-copy">
+              <span class="panel-summary-title">Wordle Controls</span>
+              <span class="panel-summary-description">AI rules, tool briefing, and board visibility settings.</span>
+            </span>
+            <span class="panel-summary-meta">
+              <span class="panel-summary-state" id="wordleControlsPanelState">Expanded</span>
+              <span class="panel-summary-icon" aria-hidden="true"></span>
+            </span>
+          </summary>
+          <div class="panel-disclosure-body">
+            <div class="panel-disclosure-inner">
+              <div class="panel-body">
+                <div class="fields">
+                  <div class="field wide">
+                    <label for="systemPromptInput">AI System Prompt</label>
+                    <textarea id="systemPromptInput" spellcheck="false">You are an AI playing the game Wordle. Analyze the current board and make strategic guesses to win.
+
+Game rules:
+- The secret is a five-letter word.
+- You have six guesses.
+- Feedback meanings:
+  - correct: the letter is in the right position.
+  - present: the letter is in the word but in a different position.
+  - absent: the letter is not available elsewhere for that guess after Wordle duplicate-letter rules are applied.
+
+How to play:
+- Start each turn by inspecting the current board.
+- Use candidate filtering when useful.
+- Submit at most one guess during a turn.
+- Prefer strong information-rich guesses early, then narrow your options from the revealed clues.
+- If the board is already finished, do not submit another guess.
+
+Available tools:
+- get_board_state: inspect the current board, previous guesses, clue feedback, used letters, and remaining turns.
+- submit_guess: submit one lowercase five-letter guess to the board.
+
+After you finish tool use, respond with a short summary of what you did and why.</textarea>
+                    <div class="field-note">This prompt is sent for every AI turn and explains the game, the allowed actions, and the available Wordle tools.</div>
+                  </div>
+                  <div class="field wide">
+                    <label class="checkbox-chip">
+                      <input id="revealSecretCheckbox" type="checkbox">
+                      <span>Reveal the current secret word in the board status area</span>
+                    </label>
+                  </div>
+                </div>
+                <div class="tool-list">
+                  <div class="tool-item">
+                    <strong>`get_board_state`</strong>
+                    <span>Returns the current board state, prior feedback, remaining guesses, and used-letter knowledge.</span>
+                  </div>
+                  <div class="tool-item">
+                    <strong>`submit_guess`</strong>
+                    <span>Validates and applies one guess on the board, then returns the updated board state.</span>
+                  </div>
+                </div>
+                <div class="status-line" id="wordleInfoStatus">
+                  <strong>Wordle:</strong> Generate a board to start a Wordle game for the AI to solve.
+                </div>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <section class="panel game-panel">
+          <div class="panel-head">
+            <div>
+              <h2>Agent VS Wordle</h2>
+              <p>Generate one Wordle board and let the AI solve it using tool calls.</p>
+            </div>
+            <div class="button-row">
+              <button id="generateBoardButton" class="btn-primary" type="button">Generate Board</button>
+              <button id="resetBoardButton" class="btn-secondary" type="button">Reset Board</button>
+            </div>
+          </div>
+          <div class="panel-body">
+            <div class="hud">
+              <div class="stat">
+                <span>Board</span>
+                <strong id="boardStatusValue">No board</strong>
+              </div>
+              <div class="stat">
+                <span>AI</span>
+                <strong id="aiStatusValue">Waiting</strong>
+              </div>
+              <div class="stat">
+                <span>Guesses</span>
+                <strong id="guessCountValue">0 / 6</strong>
+              </div>
+              <div class="stat">
+                <span>Status</span>
+                <strong id="boardStateValue">Waiting</strong>
+              </div>
+            </div>
+            <div class="status-line" id="gameStatus">
+              <strong>Board:</strong> No active board. Generate one to begin.
+            </div>
+            <div class="arena">
+              <section class="board-card">
+                <header>
+                  <div>
+                    <h3>Board</h3>
+                    <p>This is the live Wordle board the AI is solving through tool calls.</p>
+                  </div>
+                  <span class="board-chip" id="boardChip">Idle</span>
+                </header>
+                <div class="board-grid" id="boardGrid" aria-label="Wordle board"></div>
+                <div class="knowledge-strip" id="boardKnowledge"></div>
+                <div class="board-controls">
+                  <div class="mini-note" id="boardHelpText">The AI will inspect this board and submit guesses until it solves the puzzle or runs out of turns.</div>
+                </div>
+              </section>
+
+              <section class="board-card">
+                <header>
+                  <div>
+                    <h3>AI Controls</h3>
+                    <p>The model uses Wordle tools against the board. Press Start AI to request one move. If the board is still active, press Start AI again.</p>
+                  </div>
+                  <span class="board-chip" id="aiBoardChip">Idle</span>
+                </header>
+                <div class="board-controls">
+                  <div class="board-action-row">
+                    <button id="startAiButton" class="btn-primary" type="button">Start AI</button>
+                    <button id="stopAiButton" class="btn-danger" type="button" disabled>Stop AI</button>
+                  </div>
+                  <div class="action-log-shell">
+                    <div class="action-log-label">Action Log</div>
+                    <div id="actionLog" class="action-log empty" aria-live="polite">No AI actions yet.</div>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section class="panel trace-panel">
+        <div class="panel-head">
+          <div>
+            <h2>Live Reasoning</h2>
+            <p>Tool calls, AI summaries, and exposed reasoning are streamed here during each AI turn.</p>
+          </div>
+          <div id="liveTraceBytes" class="mini-note reasoning-bytes">(0 bytes)</div>
+        </div>
+        <div class="panel-body">
+          <div id="liveTraceSummary" class="mini-note">No live reasoning yet.</div>
+          <div id="liveTrace" class="live-trace empty" aria-live="polite">No live reasoning yet.</div>
+        </div>
+      </section>
+
+      <section class="panel log-panel">
+        <div class="panel-head">
+          <div>
+            <h2>Run Log</h2>
+            <p>Connection tests, board generation, tool activity, and model responses are recorded here.</p>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="log-actions">
+            <span id="logSummary">No activity yet.</span>
+            <div class="button-row">
+              <button id="copyLogButton" type="button" class="btn-secondary">Copy Log</button>
+              <button id="clearLogButton" type="button" class="btn-secondary">Clear Log</button>
+            </div>
+          </div>
+          <div id="log" class="log" aria-live="polite"></div>
+        </div>
+      </section>
+    </div>
+
+    <div class="footer-note">
+      This page keeps the template’s OpenAI-compatible connection stack and adds a Wordle game loop with tool-driven AI play.
+      Tool calling references:
+      <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md" target="_blank" rel="noreferrer">llama-server README</a>,
+      <a href="https://github.com/ggml-org/llama.cpp/blob/master/docs/function-calling.md" target="_blank" rel="noreferrer">llama.cpp function-calling guide</a>,
+      <a href="https://developers.openai.com/api/docs/guides/function-calling" target="_blank" rel="noreferrer">OpenAI function calling guide</a>.
+    </div>
+  </div>
+
+  <script>
+    const CONNECTION_PROVIDERS = {
+      LLAMA_CPP: "llama_cpp",
+      OPENROUTER: "openrouter",
+      GENERIC: "generic",
+    };
+
+    const PROVIDER_DEFAULT_ENDPOINTS = {
+      [CONNECTION_PROVIDERS.LLAMA_CPP]: "http://192.168.0.50:8080/v1",
+      [CONNECTION_PROVIDERS.OPENROUTER]: "https://openrouter.ai/api/v1",
+      [CONNECTION_PROVIDERS.GENERIC]: "",
+    };
+
+    const STORAGE_KEYS = {
+      provider: "agentvswordle.provider",
+      connectionProfiles: "agentvswordle.connectionProfiles",
+      endpoint: "agentvswordle.endpoint",
+      apiKey: "agentvswordle.apiKey",
+      model: "agentvswordle.model",
+      preferFreeModels: "agentvswordle.preferFreeModels",
+      maxTokens: "agentvswordle.maxTokens",
+      temperature: "agentvswordle.temperature",
+      systemPrompt: "agentvswordle.systemPrompt",
+      connectionPanelCollapsed: "agentvswordle.connectionPanelCollapsed",
+      wordleControlsPanelCollapsed: "agentvswordle.wordleControlsPanelCollapsed",
+      revealSecret: "agentvswordle.revealSecret",
+    };
+
+    const WORD_BANK = [
+      "adobe", "adopt", "after", "agent", "agile", "aisle", "alert", "alien", "align", "alley",
+      "allow", "alone", "amber", "amend", "angel", "angle", "ankle", "apple", "april", "arena",
+      "argue", "arise", "array", "arrow", "audio", "audit", "avail", "award", "aware", "badly",
+      "baker", "basic", "beach", "beard", "begin", "being", "belly", "bench", "berry", "bingo",
+      "black", "blade", "blame", "blank", "blast", "blend", "bless", "blind", "blink", "block",
+      "bloom", "blown", "board", "boost", "booth", "bound", "brain", "brake", "brand", "brave",
+      "bread", "break", "brick", "bride", "brief", "bring", "broad", "brown", "build", "cabin",
+      "cable", "camel", "candy", "carry", "carve", "catch", "cause", "chain", "chair", "chalk",
+      "charm", "chart", "chase", "cheap", "check", "chess", "chest", "chief", "child", "chime",
+      "civic", "claim", "class", "clean", "clear", "clerk", "click", "climb", "clock", "close",
+      "cloud", "coach", "coast", "color", "could", "count", "court", "cover", "craft", "crane",
+      "crash", "crazy", "cream", "creek", "crisp", "crown", "curve", "daily", "dance", "debut",
+      "debug", "delay", "delta", "demon", "depth", "digit", "diner", "dirty", "dodge", "donor",
+      "doubt", "dozen", "draft", "drain", "drama", "dream", "dress", "drift", "drink", "drive",
+      "eager", "early", "earth", "elect", "elite", "enjoy", "entry", "equal", "error", "essay",
+      "event", "every", "exact", "exist", "extra", "faith", "false", "fancy", "fault", "fiber",
+      "field", "fifth", "final", "flame", "flash", "fleet", "floor", "fluid", "focus", "force",
+      "forge", "forth", "frame", "fresh", "front", "frost", "fruit", "ghost", "giant", "glade",
+      "glass", "globe", "glory", "grace", "grade", "grain", "grand", "grant", "grape", "graph",
+      "grasp", "great", "green", "greet", "grind", "grove", "guard", "guess", "guide", "habit",
+      "happy", "harsh", "heart", "heavy", "honey", "horse", "hotel", "house", "human", "humor",
+      "ideal", "image", "index", "inner", "input", "joint", "judge", "juice", "kneel", "knife",
+      "knock", "known", "label", "laser", "layer", "learn", "lemon", "level", "light", "limit",
+      "linen", "logic", "loose", "lucky", "lunar", "lunch", "magic", "major", "maker", "maple",
+      "march", "match", "maybe", "medal", "merge", "merit", "metal", "meter", "micro", "might",
+      "minor", "model", "money", "month", "moral", "motor", "mount", "mouse", "mouth", "movie",
+      "music", "naive", "nerve", "never", "night", "noble", "noise", "north", "novel", "nurse",
+      "ocean", "offer", "olive", "onion", "orbit", "order", "other", "outer", "paint", "panel",
+      "paper", "party", "peace", "pearl", "phase", "phone", "piano", "piece", "pilot", "pitch",
+      "place", "plain", "plane", "plant", "plate", "point", "pound", "power", "press", "price",
+      "prime", "print", "prize", "proof", "proud", "queen", "query", "quick", "quiet", "radio",
+      "raise", "range", "ratio", "reach", "react", "ready", "realm", "relay", "renew", "reply",
+      "right", "rival", "river", "robot", "rough", "round", "route", "royal", "ruler", "salad",
+      "scale", "scene", "scope", "score", "scout", "screw", "sense", "serve", "setup", "shade",
+      "shaft", "shake", "shall", "shape", "share", "sharp", "sheet", "shelf", "shift", "shine",
+      "shirt", "shock", "shore", "short", "shown", "sight", "since", "skill", "sleep", "slice",
+      "slide", "slope", "smart", "smile", "smoke", "solid", "solve", "sound", "south", "space",
+      "spare", "speak", "speed", "spice", "spike", "spine", "split", "spoke", "sport", "spray",
+      "stack", "stage", "stair", "stake", "stand", "stare", "start", "state", "steam", "steel",
+      "steep", "stick", "still", "stock", "stone", "store", "storm", "story", "stove", "strip",
+      "study", "style", "sugar", "sunny", "sweet", "sword", "table", "taste", "teach", "teeth",
+      "tempo", "thank", "their", "theme", "there", "thick", "thing", "think", "third", "those",
+      "three", "throw", "tiger", "today", "token", "topic", "tower", "trace", "track", "trade",
+      "trail", "train", "treat", "trend", "trial", "tribe", "trick", "truck", "truly", "trust",
+      "truth", "under", "union", "unity", "upper", "usage", "usual", "vague", "valid", "value",
+      "video", "vivid", "voice", "waste", "watch", "water", "weigh", "whale", "wheel", "where",
+      "which", "while", "white", "whole", "woman", "world", "worry", "worth", "would", "write",
+      "wrong", "yield", "young", "zebra"
+    ];
+
+    const WORD_SET = new Set(WORD_BANK);
+    const MAX_GUESSES = 6;
+    const TOOL_MAX_STEPS = 8;
+
+    const refs = {
+      providerCards: Array.from(document.querySelectorAll(".provider-card")),
+      endpointInput: document.getElementById("endpointInput"),
+      apiKeyLabel: document.getElementById("apiKeyLabel"),
+      apiKeyInput: document.getElementById("apiKeyInput"),
+      modelInput: document.getElementById("modelInput"),
+      modelInputNote: document.getElementById("modelInputNote"),
+      modelCatalogSelect: document.getElementById("modelCatalogSelect"),
+      modelCatalogStatus: document.getElementById("modelCatalogStatus"),
+      refreshModelsButton: document.getElementById("refreshModelsButton"),
+      preferFreeModelsCheckbox: document.getElementById("preferFreeModelsCheckbox"),
+      preferFreeModelsWrap: document.getElementById("preferFreeModelsWrap"),
+      maxTokensInput: document.getElementById("maxTokensInput"),
+      temperatureInput: document.getElementById("temperatureInput"),
+      disableThinkingCheckbox: document.getElementById("disableThinkingCheckbox"),
+      disableThinkingWrap: document.getElementById("disableThinkingWrap"),
+      disableThinkingLabel: document.getElementById("disableThinkingLabel"),
+      testThinkingToggleButton: document.getElementById("testThinkingToggleButton"),
+      testConnectionButton: document.getElementById("testConnectionButton"),
+      testReasoningButton: document.getElementById("testReasoningButton"),
+      connectionPanel: document.getElementById("connectionPanel"),
+      connectionPanelState: document.getElementById("connectionPanelState"),
+      wordleControlsPanel: document.getElementById("wordleControlsPanel"),
+      wordleControlsPanelState: document.getElementById("wordleControlsPanelState"),
+      systemPromptInput: document.getElementById("systemPromptInput"),
+      revealSecretCheckbox: document.getElementById("revealSecretCheckbox"),
+      connectionStatus: document.getElementById("connectionStatus"),
+      wordleInfoStatus: document.getElementById("wordleInfoStatus"),
+      generateBoardButton: document.getElementById("generateBoardButton"),
+      resetBoardButton: document.getElementById("resetBoardButton"),
+      boardStatusValue: document.getElementById("boardStatusValue"),
+      aiStatusValue: document.getElementById("aiStatusValue"),
+      guessCountValue: document.getElementById("guessCountValue"),
+      boardStateValue: document.getElementById("boardStateValue"),
+      gameStatus: document.getElementById("gameStatus"),
+      boardChip: document.getElementById("boardChip"),
+      aiBoardChip: document.getElementById("aiBoardChip"),
+      boardGrid: document.getElementById("boardGrid"),
+      boardKnowledge: document.getElementById("boardKnowledge"),
+      boardHelpText: document.getElementById("boardHelpText"),
+      startAiButton: document.getElementById("startAiButton"),
+      stopAiButton: document.getElementById("stopAiButton"),
+      actionLog: document.getElementById("actionLog"),
+      liveTraceSummary: document.getElementById("liveTraceSummary"),
+      liveTraceBytes: document.getElementById("liveTraceBytes"),
+      liveTrace: document.getElementById("liveTrace"),
+      log: document.getElementById("log"),
+      logSummary: document.getElementById("logSummary"),
+      copyLogButton: document.getElementById("copyLogButton"),
+      clearLogButton: document.getElementById("clearLogButton"),
+    };
+
+    const appState = {
+      provider: CONNECTION_PROVIDERS.LLAMA_CPP,
+      connectionProfiles: {},
+      modelCatalog: null,
+      modelCatalogLoading: false,
+      modelCatalogStatusText: "No model catalog loaded.",
+      modelCatalogSignature: "",
+      modelCatalogAbortController: null,
+      aiRunning: false,
+      llmAbortController: null,
+      llmStopReason: "",
+      reasoningTestState: "untested",
+      thinkingToggleState: "untested",
+      thinkingToggleSignature: "",
+      liveTraceText: "",
+      liveTraceStatus: "No live reasoning yet.",
+      liveTraceTurnStart: 0,
+      liveTraceTurnBytes: 0,
+      logCount: 0,
+      currentModelLabel: "Auto",
+      boardNumber: 0,
+      currentSecret: "",
+      revealSecret: false,
+      game: createEmptyGame(),
+      aiSummary: "The AI is standing by.",
+      aiTurnCount: 0,
+      aiActivityText: "Idle.",
+      aiActivityKind: "neutral",
+      actionLogEntries: [],
+      actionLogOriginMs: 0,
+      actionLogTimer: null,
+      activeThinkingEntryId: "",
+    };
+
+    const byteEncoder = new TextEncoder();
+
+    function createEmptyGame() {
+      return {
+        status: "idle",
+        guesses: [],
+      };
+    }
+
+    function createGame() {
+      return {
+        status: "playing",
+        guesses: [],
+      };
+    }
+
+    function normalizeProvider(value) {
+      if (value === CONNECTION_PROVIDERS.OPENROUTER || value === CONNECTION_PROVIDERS.GENERIC) {
+        return value;
+      }
+      return CONNECTION_PROVIDERS.LLAMA_CPP;
+    }
+
+    function providerLabel(provider) {
+      if (provider === CONNECTION_PROVIDERS.OPENROUTER) {
+        return "OpenRouter";
+      }
+      if (provider === CONNECTION_PROVIDERS.GENERIC) {
+        return "OpenAI-compatible";
+      }
+      return "llama.cpp";
+    }
+
+    function providerUsesExplicitModel(provider) {
+      return provider === CONNECTION_PROVIDERS.OPENROUTER;
+    }
+
+    function inferProviderFromEndpoint(endpoint) {
+      const normalized = String(endpoint || "").trim().toLowerCase();
+      if (!normalized) {
+        return CONNECTION_PROVIDERS.LLAMA_CPP;
+      }
+      if (normalized.includes("openrouter.ai")) {
+        return CONNECTION_PROVIDERS.OPENROUTER;
+      }
+      if (
+        normalized.includes("127.0.0.1")
+        || normalized.includes("localhost")
+        || normalized.includes("192.168.")
+        || normalized.includes("10.")
+      ) {
+        return CONNECTION_PROVIDERS.LLAMA_CPP;
+      }
+      return CONNECTION_PROVIDERS.GENERIC;
+    }
+
+    function buildDefaultConnectionProfile(provider) {
+      return {
+        endpoint: PROVIDER_DEFAULT_ENDPOINTS[provider] || "",
+        apiKey: "",
+        model: "",
+        preferFreeModels: false,
+      };
+    }
+
+    function normalizeConnectionProfile(provider, profile = {}) {
+      const fallback = buildDefaultConnectionProfile(provider);
+      const normalizedEndpoint = typeof profile.endpoint === "string"
+        ? profile.endpoint.trim()
+        : "";
+      return {
+        endpoint: normalizedEndpoint || fallback.endpoint,
+        apiKey: typeof profile.apiKey === "string" ? profile.apiKey : "",
+        model: typeof profile.model === "string" ? profile.model : "",
+        preferFreeModels: provider === CONNECTION_PROVIDERS.OPENROUTER
+          ? profile.preferFreeModels === true || profile.preferFreeModels === "true"
+          : false,
+      };
+    }
+
+    function buildDefaultConnectionProfiles() {
+      return {
+        [CONNECTION_PROVIDERS.LLAMA_CPP]: normalizeConnectionProfile(CONNECTION_PROVIDERS.LLAMA_CPP),
+        [CONNECTION_PROVIDERS.OPENROUTER]: normalizeConnectionProfile(CONNECTION_PROVIDERS.OPENROUTER),
+        [CONNECTION_PROVIDERS.GENERIC]: normalizeConnectionProfile(CONNECTION_PROVIDERS.GENERIC),
+      };
+    }
+
+    function persistConnectionProfiles() {
+      localStorage.setItem(STORAGE_KEYS.connectionProfiles, JSON.stringify(appState.connectionProfiles));
+    }
+
+    function loadStoredConnectionProfiles() {
+      const defaults = buildDefaultConnectionProfiles();
+      const rawProfiles = localStorage.getItem(STORAGE_KEYS.connectionProfiles);
+
+      if (rawProfiles) {
+        try {
+          const parsedProfiles = JSON.parse(rawProfiles);
+          return {
+            [CONNECTION_PROVIDERS.LLAMA_CPP]: normalizeConnectionProfile(
+              CONNECTION_PROVIDERS.LLAMA_CPP,
+              parsedProfiles?.[CONNECTION_PROVIDERS.LLAMA_CPP]
+            ),
+            [CONNECTION_PROVIDERS.OPENROUTER]: normalizeConnectionProfile(
+              CONNECTION_PROVIDERS.OPENROUTER,
+              parsedProfiles?.[CONNECTION_PROVIDERS.OPENROUTER]
+            ),
+            [CONNECTION_PROVIDERS.GENERIC]: normalizeConnectionProfile(
+              CONNECTION_PROVIDERS.GENERIC,
+              parsedProfiles?.[CONNECTION_PROVIDERS.GENERIC]
+            ),
+          };
+        } catch (error) {
+          console.warn("Failed to parse saved connection profiles.", error);
+        }
+      }
+
+      const legacyProvider = normalizeProvider(localStorage.getItem(STORAGE_KEYS.provider) || CONNECTION_PROVIDERS.LLAMA_CPP);
+      const legacyEndpoint = localStorage.getItem(STORAGE_KEYS.endpoint) || "";
+      const migratedProvider = localStorage.getItem(STORAGE_KEYS.provider)
+        ? legacyProvider
+        : normalizeProvider(inferProviderFromEndpoint(legacyEndpoint));
+
+      defaults[migratedProvider] = normalizeConnectionProfile(migratedProvider, {
+        endpoint: legacyEndpoint || defaults[migratedProvider].endpoint,
+        apiKey: localStorage.getItem(STORAGE_KEYS.apiKey) || "",
+        model: localStorage.getItem(STORAGE_KEYS.model) || "",
+        preferFreeModels: localStorage.getItem(STORAGE_KEYS.preferFreeModels) === "true",
+      });
+
+      return defaults;
+    }
+
+    function saveCurrentConnectionProfile() {
+      const provider = readProvider();
+      appState.connectionProfiles[provider] = normalizeConnectionProfile(provider, {
+        endpoint: refs.endpointInput.value.trim(),
+        apiKey: refs.apiKeyInput.value,
+        model: refs.modelInput.value.trim(),
+        preferFreeModels: refs.preferFreeModelsCheckbox.checked,
+      });
+      persistConnectionProfiles();
+    }
+
+    function loadConnectionProfile(provider) {
+      const profile = normalizeConnectionProfile(provider, appState.connectionProfiles[provider]);
+      appState.connectionProfiles[provider] = profile;
+      refs.endpointInput.value = profile.endpoint;
+      refs.apiKeyInput.value = profile.apiKey;
+      refs.modelInput.value = profile.model;
+      refs.preferFreeModelsCheckbox.checked = provider === CONNECTION_PROVIDERS.OPENROUTER
+        ? profile.preferFreeModels
+        : false;
+    }
+
+    function setProvider(provider, options = {}) {
+      const nextProvider = normalizeProvider(provider);
+      const { loadProfile = false } = options;
+
+      appState.provider = nextProvider;
+      for (const button of refs.providerCards) {
+        button.classList.toggle("active", button.dataset.provider === nextProvider);
+      }
+
+      if (loadProfile) {
+        loadConnectionProfile(nextProvider);
+      }
+
+      renderConnectionProviderState();
+    }
+
+    function readProvider() {
+      return normalizeProvider(appState.provider);
+    }
+
+    function readPreferFreeModels() {
+      return Boolean(refs.preferFreeModelsCheckbox.checked);
+    }
+
+    function readMaxTokens() {
+      const parsed = Number.parseInt(refs.maxTokensInput.value, 10);
+      const maxTokens = Number.isInteger(parsed) && parsed > 0 ? parsed : 16000;
+      refs.maxTokensInput.value = String(maxTokens);
+      return maxTokens;
+    }
+
+    function readTemperature() {
+      const rawValue = refs.temperatureInput.value.trim();
+      if (!rawValue) {
+        refs.temperatureInput.value = "";
+        return null;
+      }
+
+      const parsed = Number.parseFloat(rawValue);
+      if (!Number.isFinite(parsed)) {
+        refs.temperatureInput.value = "";
+        return null;
+      }
+
+      refs.temperatureInput.value = String(parsed);
+      return parsed;
+    }
+
+    function getConnectionConfig() {
+      return {
+        provider: readProvider(),
+        endpoint: refs.endpointInput.value.trim(),
+        apiKey: refs.apiKeyInput.value.trim(),
+        model: refs.modelInput.value.trim(),
+        preferFreeModels: readPreferFreeModels(),
+        maxTokens: readMaxTokens(),
+        temperature: readTemperature(),
+        systemPrompt: refs.systemPromptInput.value.trim(),
+      };
+    }
+
+    function validateConnectionConfig(config, actionLabel) {
+      if (!config.endpoint) {
+        setConnectionStatus(`Fill in the endpoint URL before ${actionLabel}.`, "warn");
+        return false;
+      }
+      if (config.provider === CONNECTION_PROVIDERS.OPENROUTER && !config.apiKey) {
+        setConnectionStatus(`Enter an OpenRouter API key before ${actionLabel}.`, "warn");
+        return false;
+      }
+      return true;
+    }
+
+    function normalizeEndpointTargets(rawEndpoint) {
+      const endpoint = rawEndpoint.trim().replace(/\/+$/, "");
+      if (!endpoint) {
+        return {
+          input: "",
+          explicitMode: "auto",
+          baseV1: "",
+          responsesUrl: "",
+          chatCompletionsUrl: "",
+          modelsUrl: "",
+          userModelsUrl: "",
+          routerModelsUrl: "",
+        };
+      }
+
+      let baseV1 = endpoint;
+      let explicitMode = "auto";
+
+      if (endpoint.endsWith("/v1/responses")) {
+        baseV1 = endpoint.slice(0, -"/responses".length);
+        explicitMode = "responses";
+      } else if (endpoint.endsWith("/v1/chat/completions")) {
+        baseV1 = endpoint.slice(0, -"/chat/completions".length);
+        explicitMode = "chat";
+      } else if (endpoint.endsWith("/responses")) {
+        baseV1 = endpoint.slice(0, -"/responses".length);
+        explicitMode = "responses";
+      } else if (endpoint.endsWith("/chat/completions")) {
+        baseV1 = endpoint.slice(0, -"/chat/completions".length);
+        explicitMode = "chat";
+      } else if (!endpoint.endsWith("/v1")) {
+        baseV1 = `${endpoint}/v1`;
+      }
+
+      const root = baseV1.endsWith("/v1") ? baseV1.slice(0, -3) : baseV1;
+
+      return {
+        input: endpoint,
+        explicitMode,
+        baseV1,
+        responsesUrl: `${baseV1}/responses`,
+        chatCompletionsUrl: `${baseV1}/chat/completions`,
+        modelsUrl: `${baseV1}/models`,
+        userModelsUrl: `${baseV1}/models/user`,
+        routerModelsUrl: `${root}/models`,
+      };
+    }
+
+    function buildAuthHeaders(apiKey) {
+      const headers = {
+        "Content-Type": "application/json",
+      };
+      if (apiKey) {
+        headers.Authorization = `Bearer ${apiKey}`;
+      }
+      return headers;
+    }
+
+    async function safeJson(response) {
+      const text = await response.text();
+      try {
+        return text ? JSON.parse(text) : {};
+      } catch (error) {
+        return { raw: text };
+      }
+    }
+
+    function withOptionalTemperature(temperature) {
+      return temperature == null ? {} : { temperature };
+    }
+
+    function extractResponseText(payload) {
+      if (typeof payload?.output_text === "string" && payload.output_text.trim()) {
+        return payload.output_text.trim();
+      }
+      if (!Array.isArray(payload?.output)) {
+        return "";
+      }
+
+      const textParts = [];
+      for (const item of payload.output) {
+        if (item.type === "message" && Array.isArray(item.content)) {
+          for (const part of item.content) {
+            if (typeof part.text === "string") {
+              textParts.push(part.text);
+            } else if (typeof part.output_text === "string") {
+              textParts.push(part.output_text);
+            }
+          }
+        }
+      }
+      return textParts.join("\n").trim();
+    }
+
+    function extractChatMessageText(payload) {
+      const message = payload?.choices?.[0]?.message;
+      if (!message) {
+        return "";
+      }
+      if (typeof message.content === "string") {
+        return message.content.trim();
+      }
+      if (Array.isArray(message.content)) {
+        return message.content
+          .map((part) => {
+            if (typeof part === "string") {
+              return part;
+            }
+            if (typeof part?.text === "string") {
+              return part.text;
+            }
+            return "";
+          })
+          .filter(Boolean)
+          .join("\n")
+          .trim();
+      }
+      return "";
+    }
+
+    function extractChatReasoningText(payload) {
+      const reasoning = payload?.choices?.[0]?.message?.reasoning_content;
+      return typeof reasoning === "string" ? reasoning.trim() : "";
+    }
+
+    function extractResponseReasoningText(payload) {
+      if (!Array.isArray(payload?.output)) {
+        return "";
+      }
+
+      const parts = [];
+      for (const item of payload.output) {
+        if (item.type !== "reasoning" || !Array.isArray(item.content)) {
+          continue;
+        }
+        for (const part of item.content) {
+          if (typeof part?.text === "string" && part.text.trim()) {
+            parts.push(part.text.trim());
+          }
+        }
+      }
+
+      return parts.join("\n\n").trim();
+    }
+
+    function readChunkText(chunk) {
+      if (typeof chunk === "string") {
+        return chunk;
+      }
+      if (Array.isArray(chunk)) {
+        return chunk.map((part) => readChunkText(part)).join("");
+      }
+      if (!chunk || typeof chunk !== "object") {
+        return "";
+      }
+      if (typeof chunk.text === "string") {
+        return chunk.text;
+      }
+      if (typeof chunk.output_text === "string") {
+        return chunk.output_text;
+      }
+      if (typeof chunk.delta === "string") {
+        return chunk.delta;
+      }
+      if (typeof chunk.reasoning_content === "string") {
+        return chunk.reasoning_content;
+      }
+      if (Array.isArray(chunk.content)) {
+        return readChunkText(chunk.content);
+      }
+      return "";
+    }
+
+    async function sendJsonRequest(url, method, payload, signal) {
+      const { apiKey } = getConnectionConfig();
+      const requestOptions = {
+        method,
+        headers: buildAuthHeaders(apiKey),
+        signal,
+      };
+      if (payload !== undefined) {
+        requestOptions.body = JSON.stringify(payload);
+      }
+
+      const response = await fetch(url, requestOptions);
+      const data = await safeJson(response);
+      const requestId = response.headers.get("x-request-id") || "";
+
+      if (!response.ok) {
+        const errorMessage =
+          data.error?.message ||
+          data.message ||
+          data.raw ||
+          `HTTP ${response.status}`;
+        throw new Error(requestId ? `${errorMessage} (request id: ${requestId})` : errorMessage);
+      }
+
+      return { data, requestId };
+    }
+
+    async function sendResponsesRequest(payload, signal) {
+      const { endpoint } = getConnectionConfig();
+      const targets = normalizeEndpointTargets(endpoint);
+      if (!targets.responsesUrl) {
+        throw new Error("Endpoint URL is required.");
+      }
+      return sendJsonRequest(targets.responsesUrl, "POST", payload, signal);
+    }
+
+    async function sendChatCompletionsRequest(payload, signal) {
+      const { endpoint } = getConnectionConfig();
+      const targets = normalizeEndpointTargets(endpoint);
+      if (!targets.chatCompletionsUrl) {
+        throw new Error("Endpoint URL is required.");
+      }
+      return sendJsonRequest(targets.chatCompletionsUrl, "POST", payload, signal);
+    }
+
+    function flushSseEventBlock(rawBlock, onEvent) {
+      const trimmed = rawBlock.trim();
+      if (!trimmed) {
+        return;
+      }
+
+      const lines = rawBlock.split(/\r?\n/);
+      let eventName = "message";
+      const dataLines = [];
+
+      for (const line of lines) {
+        if (!line || line.startsWith(":")) {
+          continue;
+        }
+        if (line.startsWith("event:")) {
+          eventName = line.slice(6).trim() || "message";
+          continue;
+        }
+        if (line.startsWith("data:")) {
+          dataLines.push(line.slice(5).trimStart());
+        }
+      }
+
+      const rawData = dataLines.length > 0 ? dataLines.join("\n") : trimmed;
+      if (!rawData) {
+        return;
+      }
+      if (rawData === "[DONE]") {
+        onEvent({ event: eventName, data: "[DONE]" });
+        return;
+      }
+
+      try {
+        onEvent({ event: eventName, data: JSON.parse(rawData) });
+      } catch (error) {
+        onEvent({ event: eventName, data: null, raw: rawData, parseError: error.message });
+      }
+    }
+
+    async function readSseStream(response, onEvent) {
+      if (!response.body) {
+        throw new Error("Streaming response body is not available.");
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) {
+          break;
+        }
+
+        buffer += decoder.decode(value, { stream: true });
+        let separatorMatch;
+        while ((separatorMatch = buffer.match(/\r?\n\r?\n/))) {
+          const index = separatorMatch.index ?? -1;
+          if (index < 0) {
+            break;
+          }
+          const block = buffer.slice(0, index);
+          buffer = buffer.slice(index + separatorMatch[0].length);
+          flushSseEventBlock(block, onEvent);
+        }
+      }
+
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        flushSseEventBlock(buffer, onEvent);
+      }
+    }
+
+    async function sendStreamingRequest(url, payload, signal, onEvent) {
+      const { apiKey } = getConnectionConfig();
+      const response = await fetch(url, {
+        method: "POST",
+        headers: buildAuthHeaders(apiKey),
+        body: JSON.stringify({ ...payload, stream: true }),
+        signal,
+      });
+      const requestId = response.headers.get("x-request-id") || "";
+
+      if (!response.ok) {
+        const data = await safeJson(response);
+        const errorMessage =
+          data.error?.message ||
+          data.message ||
+          data.raw ||
+          `HTTP ${response.status}`;
+        throw new Error(requestId ? `${errorMessage} (request id: ${requestId})` : errorMessage);
+      }
+
+      const contentType = response.headers.get("content-type") || "";
+      if (!contentType.includes("text/event-stream")) {
+        const data = await safeJson(response);
+        return { data, requestId, streamed: false };
+      }
+
+      await readSseStream(response, onEvent);
+      return { data: null, requestId, streamed: true };
+    }
+
+    function buildChatStreamingPayload(contentText, reasoningText, toolCalls, finishReason, usage) {
+      return {
+        choices: [
+          {
+            finish_reason: finishReason || "",
+            message: {
+              role: "assistant",
+              content: contentText || null,
+              ...(reasoningText ? { reasoning_content: reasoningText } : {}),
+              ...(toolCalls.length ? { tool_calls: toolCalls } : {}),
+            },
+          },
+        ],
+        usage: usage || null,
+      };
+    }
+
+    async function sendChatCompletionsStreamingRequest(payload, signal, handlers = {}) {
+      const { endpoint } = getConnectionConfig();
+      const targets = normalizeEndpointTargets(endpoint);
+      if (!targets.chatCompletionsUrl) {
+        throw new Error("Endpoint URL is required.");
+      }
+
+      let contentText = "";
+      let reasoningText = "";
+      let thinkVisibleText = "";
+      let sawDirectReasoning = false;
+      let finishReason = "";
+      let usage = null;
+      let packetCount = 0;
+      const toolCalls = [];
+
+      const response = await sendStreamingRequest(targets.chatCompletionsUrl, payload, signal, ({ event, data, raw, parseError }) => {
+        if (data === "[DONE]") {
+          handlers.onPacket?.({ event, data: "[DONE]" });
+          return;
+        }
+
+        if (raw && parseError) {
+          handlers.onPacket?.({ event, raw, parseError });
+          return;
+        }
+
+        if (!data || typeof data !== "object") {
+          return;
+        }
+
+        packetCount += 1;
+        handlers.onPacket?.({ event, data });
+
+        for (const choice of Array.isArray(data.choices) ? data.choices : []) {
+          if (choice.finish_reason) {
+            finishReason = choice.finish_reason;
+          }
+
+          const delta = choice.delta;
+          if (!delta || typeof delta !== "object") {
+            continue;
+          }
+
+          const reasoningDelta = readChunkText(delta.reasoning_content || delta.reasoning);
+          if (reasoningDelta) {
+            reasoningText += reasoningDelta;
+            sawDirectReasoning = true;
+            handlers.onReasoningDelta?.(reasoningDelta);
+          }
+
+          const contentDelta = readChunkText(delta.content);
+          if (contentDelta) {
+            contentText += contentDelta;
+            handlers.onOutputDelta?.(contentDelta);
+            if (!sawDirectReasoning) {
+              const nextThinkVisibleText = extractVisibleThinkText(contentText);
+              if (nextThinkVisibleText.length > thinkVisibleText.length) {
+                handlers.onReasoningDelta?.(nextThinkVisibleText.slice(thinkVisibleText.length));
+                thinkVisibleText = nextThinkVisibleText;
+              }
+            }
+          }
+
+          for (const toolCallDelta of Array.isArray(delta.tool_calls) ? delta.tool_calls : []) {
+            const index = Number.isInteger(toolCallDelta.index) ? toolCallDelta.index : toolCalls.length;
+            if (!toolCalls[index]) {
+              toolCalls[index] = {
+                id: "",
+                type: "function",
+                function: {
+                  name: "",
+                  arguments: "",
+                },
+              };
+            }
+
+            const target = toolCalls[index];
+            if (toolCallDelta.id) {
+              target.id = toolCallDelta.id;
+            }
+            if (toolCallDelta.type) {
+              target.type = toolCallDelta.type;
+            }
+            if (toolCallDelta.function?.name) {
+              target.function.name += toolCallDelta.function.name;
+            }
+            if (toolCallDelta.function?.arguments) {
+              target.function.arguments += toolCallDelta.function.arguments;
+            }
+
+            handlers.onToolCallDelta?.(toolCallDelta, JSON.parse(JSON.stringify(target)));
+          }
+        }
+
+        if (data.usage) {
+          usage = data.usage;
+        }
+      });
+
+      if (!response.streamed) {
+        return {
+          data: response.data,
+          requestId: response.requestId,
+          streamed: false,
+          packetCount: 0,
+        };
+      }
+
+      return {
+        data: buildChatStreamingPayload(
+          contentText,
+          reasoningText || thinkVisibleText,
+          toolCalls.filter(Boolean),
+          finishReason,
+          usage
+        ),
+        requestId: response.requestId,
+        streamed: true,
+        packetCount,
+      };
+    }
+
+    function recordSupportsToolCalling(record) {
+      const params = Array.isArray(record?.supported_parameters) ? record.supported_parameters : [];
+      return params.includes("tools") || params.includes("tool_choice") || params.includes("parallel_tool_calls");
+    }
+
+    function recordIsFree(record) {
+      const id = String(record?.id || "");
+      const pricing = record?.pricing || {};
+      return /:free$/i.test(id)
+        || (
+          String(pricing.prompt || "") === "0"
+          && String(pricing.completion || "") === "0"
+          && String(pricing.request || "0") === "0"
+        );
+    }
+
+    function sortCatalogRecords(records, options = {}) {
+      const { provider = CONNECTION_PROVIDERS.LLAMA_CPP, preferFreeModels = false } = options;
+      const items = [...records];
+
+      items.sort((left, right) => {
+        if (provider === CONNECTION_PROVIDERS.OPENROUTER) {
+          if (preferFreeModels) {
+            const freeDelta = Number(recordIsFree(right)) - Number(recordIsFree(left));
+            if (freeDelta !== 0) {
+              return freeDelta;
+            }
+          }
+
+          const toolDelta = Number(recordSupportsToolCalling(right)) - Number(recordSupportsToolCalling(left));
+          if (toolDelta !== 0) {
+            return toolDelta;
+          }
+
+          const leftName = String(left?.name || left?.id || "").toLowerCase();
+          const rightName = String(right?.name || right?.id || "").toLowerCase();
+          return leftName.localeCompare(rightName);
+        }
+
+        const statusPriority = ["loaded", "sleeping", "loading", "unloaded"];
+        const leftStatus = statusPriority.indexOf(left?.status?.value || "");
+        const rightStatus = statusPriority.indexOf(right?.status?.value || "");
+        const normalizedLeftStatus = leftStatus === -1 ? statusPriority.length : leftStatus;
+        const normalizedRightStatus = rightStatus === -1 ? statusPriority.length : rightStatus;
+        if (normalizedLeftStatus !== normalizedRightStatus) {
+          return normalizedLeftStatus - normalizedRightStatus;
+        }
+
+        const leftId = String(left?.id || "").toLowerCase();
+        const rightId = String(right?.id || "").toLowerCase();
+        return leftId.localeCompare(rightId);
+      });
+
+      return items;
+    }
+
+    function buildCatalogOptionLabel(record, provider) {
+      const parts = [record.id];
+      if (provider === CONNECTION_PROVIDERS.OPENROUTER) {
+        if (recordIsFree(record)) {
+          parts.push("free");
+        }
+        if (recordSupportsToolCalling(record)) {
+          parts.push("tools");
+        }
+        if (record.context_length) {
+          parts.push(`${record.context_length.toLocaleString()} ctx`);
+        }
+      } else if (record?.status?.value) {
+        parts.push(record.status.value);
+      }
+      return parts.join(" · ");
+    }
+
+    async function fetchModelCatalog(signal, configInput = null) {
+      const config = configInput || getConnectionConfig();
+      const targets = normalizeEndpointTargets(config.endpoint);
+      const attempts = config.provider === CONNECTION_PROVIDERS.OPENROUTER
+        ? [
+            { kind: "openrouter.models.user", url: targets.userModelsUrl },
+            { kind: "v1.models", url: targets.modelsUrl },
+          ]
+        : [
+            { kind: "v1.models", url: targets.modelsUrl },
+            { kind: "router.models", url: targets.routerModelsUrl },
+          ];
+      const seen = new Set();
+      const errors = [];
+
+      for (const attempt of attempts) {
+        if (!attempt.url || seen.has(attempt.url)) {
+          continue;
+        }
+        seen.add(attempt.url);
+
+        try {
+          const { data } = await sendJsonRequest(attempt.url, "GET", undefined, signal);
+          const records = Array.isArray(data?.data) ? data.data : [];
+          if (records.length > 0) {
+            return {
+              ok: true,
+              kind: attempt.kind,
+              url: attempt.url,
+              data,
+              records,
+            };
+          }
+        } catch (error) {
+          errors.push(`${attempt.url}: ${error.message}`);
+        }
+      }
+
+      return {
+        ok: false,
+        kind: "",
+        url: "",
+        data: null,
+        records: [],
+        errors,
+      };
+    }
+
+    function pickModelIdFromCatalog(catalog, options = {}) {
+      if (!catalog?.records?.length) {
+        return "";
+      }
+
+      const { provider = CONNECTION_PROVIDERS.LLAMA_CPP, preferFreeModels = false } = options;
+      if (provider === CONNECTION_PROVIDERS.OPENROUTER && preferFreeModels) {
+        return "openrouter/free";
+      }
+
+      const sortedRecords = sortCatalogRecords(catalog.records, { provider, preferFreeModels });
+      if (provider === CONNECTION_PROVIDERS.OPENROUTER) {
+        const toolCapableRecord = sortedRecords.find((record) => record.id && recordSupportsToolCalling(record));
+        if (toolCapableRecord?.id) {
+          return toolCapableRecord.id;
+        }
+      }
+
+      const firstWithId = sortedRecords.find((record) => record.id);
+      return firstWithId?.id || "";
+    }
+
+    function inferBackend(catalog, provider) {
+      if (provider === CONNECTION_PROVIDERS.OPENROUTER) {
+        return "openrouter";
+      }
+      if (provider === CONNECTION_PROVIDERS.LLAMA_CPP) {
+        return "llama.cpp";
+      }
+      if (!catalog?.ok) {
+        return "unknown";
+      }
+
+      if (catalog.kind === "router.models") {
+        return "llama.cpp";
+      }
+
+      const owner = String(catalog.records[0]?.owned_by || "").toLowerCase();
+      if (owner.includes("llamacpp")) {
+        return "llama.cpp";
+      }
+
+      return "openai-compatible";
+    }
+
+    async function resolveConnectionStrategy(signal) {
+      const config = getConnectionConfig();
+      const targets = normalizeEndpointTargets(config.endpoint);
+      if (!targets.baseV1) {
+        throw new Error("Endpoint URL is required.");
+      }
+
+      const needsCatalog = !config.model || targets.explicitMode === "auto";
+      const catalog = needsCatalog ? await fetchModelCatalog(signal, config) : null;
+      const backend = inferBackend(catalog, config.provider);
+      const mode = targets.explicitMode === "responses" || targets.explicitMode === "chat"
+        ? targets.explicitMode
+        : config.provider === CONNECTION_PROVIDERS.LLAMA_CPP || backend === "llama.cpp"
+          ? "chat"
+          : "responses";
+
+      const catalogDetectedModel = pickModelIdFromCatalog(catalog, {
+        provider: config.provider,
+        preferFreeModels: config.preferFreeModels,
+      }) || null;
+      const detectedModel = catalogDetectedModel
+        || (config.provider === CONNECTION_PROVIDERS.OPENROUTER && config.preferFreeModels ? "openrouter/free" : null);
+      const resolvedModel = config.model || detectedModel || null;
+      const sendModel = Boolean(config.model) || (providerUsesExplicitModel(config.provider) && Boolean(resolvedModel));
+
+      return {
+        provider: config.provider,
+        endpoint: config.endpoint,
+        targets,
+        backend,
+        mode,
+        maxTokens: config.maxTokens,
+        temperature: config.temperature,
+        preferFreeModels: config.preferFreeModels,
+        requestedModel: config.model || null,
+        detectedModel,
+        resolvedModel,
+        sendModel,
+        systemPrompt: config.systemPrompt,
+        modelSource: config.model
+          ? "manual"
+          : detectedModel === "openrouter/free"
+            ? "openrouter-free-router"
+            : detectedModel
+              ? "catalog-auto"
+              : "auto",
+        sentAuthorization: Boolean(config.apiKey),
+        catalog,
+      };
+    }
+
+    function canProbeThinkingToggle(strategy) {
+      return strategy?.backend === "llama.cpp" && strategy?.mode === "chat";
+    }
+
+    function capabilitySignature(strategy) {
+      const modelId = strategy?.resolvedModel || strategy?.detectedModel || "";
+      return [
+        strategy?.endpoint || "",
+        strategy?.provider || "",
+        strategy?.backend || "",
+        strategy?.mode || "",
+        modelId,
+      ].join("|");
+    }
+
+    function shouldApplyThinkingToggle(strategy) {
+      return canProbeThinkingToggle(strategy)
+        && appState.thinkingToggleState === "supported"
+        && appState.thinkingToggleSignature === capabilitySignature(strategy)
+        && !refs.disableThinkingCheckbox.disabled
+        && refs.disableThinkingCheckbox.checked;
+    }
+
+    function getChatRequestControls(strategy, options = {}) {
+      if (!options.forceDisableThinking && !shouldApplyThinkingToggle(strategy)) {
+        return {};
+      }
+
+      return {
+        chat_template_kwargs: {
+          enable_thinking: false,
+        },
+      };
+    }
+
+    function looksLikeOk(text) {
+      return /^["'\s]*OK[.!"]*\s*$/i.test(String(text || ""));
+    }
+
+    function analyzeChatProbe(payload) {
+      const reasoning = extractChatReasoningText(payload);
+      const text = extractChatMessageText(payload);
+      const finishReason = payload?.choices?.[0]?.finish_reason || "";
+      const hasReasoning = Boolean(reasoning) || /<think>[\s\S]*?<\/think>/i.test(text);
+
+      return {
+        hasReasoning,
+        reasoning,
+        text,
+        finalText: stripThinkTags(text),
+        finishReason,
+        usage: payload?.usage || null,
+      };
+    }
+
+    function analyzeResponsesProbe(payload) {
+      const reasoning = extractResponseReasoningText(payload);
+      const text = extractResponseText(payload);
+      const hasReasoning = Boolean(reasoning) || /<think>[\s\S]*?<\/think>/i.test(text);
+
+      return {
+        hasReasoning,
+        reasoning,
+        text,
+        finalText: stripThinkTags(text),
+      };
+    }
+
+    function extractVisibleThinkText(text) {
+      const source = String(text || "");
+      const lower = source.toLowerCase();
+      const openTag = "<think>";
+      const closeTag = "</think>";
+      let cursor = 0;
+      let collected = "";
+
+      while (cursor < source.length) {
+        const openIndex = lower.indexOf(openTag, cursor);
+        if (openIndex === -1) {
+          break;
+        }
+
+        const contentStart = openIndex + openTag.length;
+        const closeIndex = lower.indexOf(closeTag, contentStart);
+        if (closeIndex === -1) {
+          collected += source.slice(contentStart);
+          break;
+        }
+
+        collected += source.slice(contentStart, closeIndex);
+        cursor = closeIndex + closeTag.length;
+      }
+
+      return collected;
+    }
+
+    function stripThinkTags(text) {
+      return String(text || "").replace(/<think>[\s\S]*?<\/think>\s*/gi, "").trim();
+    }
+
+    function renderThinkingToggleControl() {
+      let label = "Disable thinking when supported. Run Test Thinking Toggle first.";
+      let disabled = true;
+
+      if (appState.thinkingToggleState === "supported") {
+        label = "Disable thinking for chat requests on the current model.";
+        disabled = false;
+      } else if (appState.thinkingToggleState === "unsupported") {
+        label = "Disable thinking is not supported on the current model/server path.";
+      } else if (appState.thinkingToggleState === "inconclusive") {
+        label = "Disable thinking could not be confirmed on the current model/server path.";
+      }
+
+      if (disabled) {
+        refs.disableThinkingCheckbox.checked = false;
+      }
+
+      refs.disableThinkingCheckbox.disabled = disabled;
+      refs.disableThinkingLabel.textContent = label;
+      refs.disableThinkingWrap.classList.toggle("disabled", disabled);
+    }
+
+    function resetCapabilityTests() {
+      appState.reasoningTestState = "untested";
+      appState.thinkingToggleState = "untested";
+      appState.thinkingToggleSignature = "";
+      renderThinkingToggleControl();
+    }
+
+    function timeStamp() {
+      return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    }
+
+    function escapeHtml(value) {
+      return String(value)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll("\"", "&quot;")
+        .replaceAll("'", "&#39;");
+    }
+
+    function appendLog(kind, title, details) {
+      const entry = document.createElement("article");
+      entry.className = `log-entry ${kind}`;
+      const body = typeof details === "string" ? details : JSON.stringify(details, null, 2);
+      entry.innerHTML = `
+        <header><strong>${escapeHtml(title)}</strong><span>${timeStamp()}</span></header>
+        <pre>${escapeHtml(body)}</pre>
+      `;
+      refs.log.appendChild(entry);
+      refs.log.scrollTop = refs.log.scrollHeight;
+      appState.logCount += 1;
+      refs.logSummary.textContent = `${appState.logCount} event${appState.logCount === 1 ? "" : "s"} recorded.`;
+    }
+
+    function clearLog() {
+      refs.log.replaceChildren();
+      appState.logCount = 0;
+      refs.logSummary.textContent = "No activity yet.";
+    }
+
+    async function copyLog() {
+      const logText = refs.log.innerText.trim();
+      if (!logText) {
+        refs.logSummary.textContent = "Nothing to copy yet.";
+        return;
+      }
+
+      try {
+        await navigator.clipboard.writeText(logText);
+        refs.logSummary.textContent = "Log copied to clipboard.";
+      } catch (error) {
+        refs.logSummary.textContent = "Clipboard copy failed.";
+        appendLog("warn", "Copy Log Failed", error.message);
+      }
+    }
+
+    function setConnectionStatus(message, kind = "neutral") {
+      refs.connectionStatus.innerHTML = `<strong>Connection:</strong> ${message}`;
+      const colors = {
+        neutral: "rgba(87, 215, 189, 0.2)",
+        success: "rgba(130, 223, 138, 0.24)",
+        warn: "rgba(255, 209, 102, 0.26)",
+        error: "rgba(255, 111, 97, 0.28)",
+      };
+      refs.connectionStatus.style.borderColor = colors[kind] || colors.neutral;
+    }
+
+    function setGameStatus(message, kind = "neutral") {
+      refs.gameStatus.innerHTML = `<strong>Board:</strong> ${message}`;
+      const colors = {
+        neutral: "rgba(87, 215, 189, 0.2)",
+        success: "rgba(130, 223, 138, 0.24)",
+        warn: "rgba(255, 209, 102, 0.26)",
+        error: "rgba(255, 111, 97, 0.28)",
+      };
+      refs.gameStatus.style.borderColor = colors[kind] || colors.neutral;
+    }
+
+    function setAiActivity(message, kind = "neutral") {
+      appState.aiActivityText = message;
+      appState.aiActivityKind = kind;
+    }
+
+    function getNowMs() {
+      return performance.now();
+    }
+
+    function formatActionSeconds(milliseconds) {
+      return `${(Math.max(0, milliseconds) / 1000).toFixed(1)}s`;
+    }
+
+    function stopActionLogTicker() {
+      if (appState.actionLogTimer) {
+        clearInterval(appState.actionLogTimer);
+        appState.actionLogTimer = null;
+      }
+    }
+
+    function ensureActionLogTicker() {
+      if (appState.actionLogTimer) {
+        return;
+      }
+      appState.actionLogTimer = setInterval(() => {
+        renderActionLog();
+      }, 100);
+    }
+
+    function renderActionLog(forceScroll = false) {
+      const shouldStick = forceScroll
+        || refs.actionLog.scrollHeight - refs.actionLog.scrollTop - refs.actionLog.clientHeight < 24;
+      const entries = appState.actionLogEntries;
+
+      if (!entries.length) {
+        refs.actionLog.className = "action-log empty";
+        refs.actionLog.textContent = "No AI actions yet.";
+        return;
+      }
+
+      refs.actionLog.className = "action-log";
+      const now = getNowMs();
+      refs.actionLog.innerHTML = entries.map((entry) => {
+        const baseMs = entry.atMs - appState.actionLogOriginMs;
+        const timeLabel = `[${formatActionSeconds(baseMs)}]`;
+        const bodyText = entry.type === "thinking" && entry.active
+          ? `AI: Thinking: ${formatActionSeconds(now - entry.startedAtMs)}`
+          : entry.message;
+        return `
+          <div class="action-log-entry ${escapeHtml(entry.kind || "info")}">
+            <div class="action-log-time">${escapeHtml(timeLabel)}</div>
+            <div class="action-log-body">${escapeHtml(bodyText)}</div>
+          </div>
+        `;
+      }).join("");
+
+      if (shouldStick) {
+        refs.actionLog.scrollTop = refs.actionLog.scrollHeight;
+      }
+
+      const hasActiveThinking = entries.some((entry) => entry.type === "thinking" && entry.active);
+      if (!hasActiveThinking) {
+        stopActionLogTicker();
+      }
+    }
+
+    function resetActionLog() {
+      stopActionLogTicker();
+      appState.actionLogEntries = [];
+      appState.actionLogOriginMs = getNowMs();
+      appState.activeThinkingEntryId = "";
+      renderActionLog(true);
+    }
+
+    function appendActionLog(message, kind = "info") {
+      appState.actionLogEntries.push({
+        id: `action-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        type: "message",
+        kind,
+        atMs: getNowMs(),
+        message,
+      });
+      renderActionLog(true);
+    }
+
+    function startThinkingAction() {
+      finishThinkingAction();
+      const entry = {
+        id: `thinking-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        type: "thinking",
+        kind: "thinking",
+        atMs: getNowMs(),
+        startedAtMs: getNowMs(),
+        active: true,
+        message: "AI: Thinking: 0.0s",
+      };
+      appState.activeThinkingEntryId = entry.id;
+      appState.actionLogEntries.push(entry);
+      ensureActionLogTicker();
+      renderActionLog(true);
+    }
+
+    function finishThinkingAction() {
+      if (!appState.activeThinkingEntryId) {
+        return;
+      }
+      appState.actionLogEntries = appState.actionLogEntries.filter((item) => item.id !== appState.activeThinkingEntryId);
+      appState.activeThinkingEntryId = "";
+      renderActionLog(true);
+    }
+
+    function renderLiveTrace(forceScroll = false) {
+      const shouldStick = forceScroll
+        || refs.liveTrace.scrollHeight - refs.liveTrace.scrollTop - refs.liveTrace.clientHeight < 24;
+      const text = appState.liveTraceText.trimEnd();
+
+      refs.liveTraceSummary.textContent = appState.liveTraceStatus || "No live reasoning yet.";
+      refs.liveTraceBytes.textContent = `(${appState.liveTraceTurnBytes.toLocaleString()} bytes)`;
+      refs.liveTrace.textContent = text || "No live reasoning yet.";
+      refs.liveTrace.classList.toggle("empty", !text);
+
+      if (shouldStick) {
+        refs.liveTrace.scrollTop = refs.liveTrace.scrollHeight;
+      }
+    }
+
+    function resetLiveTrace(status = "No live reasoning yet.") {
+      appState.liveTraceText = "";
+      appState.liveTraceStatus = status;
+      appState.liveTraceTurnStart = 0;
+      appState.liveTraceTurnBytes = 0;
+      renderLiveTrace(true);
+    }
+
+    function startLiveTraceTurn(turnNumber) {
+      if (appState.liveTraceText) {
+        appState.liveTraceText += "\n\n";
+      }
+      appState.liveTraceText += `AI turn ${turnNumber} · ${timeStamp()}\n`;
+      appState.liveTraceTurnStart = appState.liveTraceText.length;
+      appState.liveTraceTurnBytes = 0;
+      appState.liveTraceStatus = `Turn ${turnNumber}: running...`;
+      renderLiveTrace(true);
+    }
+
+    function appendLiveTrace(text) {
+      if (!text) {
+        return;
+      }
+      appState.liveTraceText += text;
+      appState.liveTraceTurnBytes += byteEncoder.encode(String(text)).length;
+      appState.liveTraceStatus = "Streaming live reasoning...";
+      renderLiveTrace();
+    }
+
+    function finalizeLiveTraceTurn(status) {
+      if (appState.liveTraceText.length === appState.liveTraceTurnStart) {
+        appState.liveTraceText += "[no trace emitted]";
+      }
+      appState.liveTraceStatus = status || "Waiting for the next AI turn...";
+      renderLiveTrace(true);
+    }
+
+    function clearModelCatalog(message = "No model catalog loaded.") {
+      if (appState.modelCatalogAbortController) {
+        appState.modelCatalogAbortController.abort();
+      }
+      appState.modelCatalogAbortController = null;
+      appState.modelCatalog = null;
+      appState.modelCatalogLoading = false;
+      appState.modelCatalogStatusText = message;
+      appState.modelCatalogSignature = "";
+      renderConnectionProviderState();
+    }
+
+    function syncModelCatalogSelection() {
+      const currentModel = refs.modelInput.value.trim();
+      if (!currentModel) {
+        refs.modelCatalogSelect.value = "";
+        return;
+      }
+
+      const matchingOption = Array.from(refs.modelCatalogSelect.options).find((option) => option.value === currentModel);
+      refs.modelCatalogSelect.value = matchingOption ? currentModel : "";
+    }
+
+    function renderConnectionProviderState() {
+      const provider = readProvider();
+      const preferFreeModels = readPreferFreeModels();
+
+      refs.endpointInput.placeholder = PROVIDER_DEFAULT_ENDPOINTS[provider] || "https://example.com/v1";
+      refs.apiKeyLabel.textContent = provider === CONNECTION_PROVIDERS.OPENROUTER
+        ? "OpenRouter API Key (required)"
+        : "API Key";
+      refs.apiKeyInput.placeholder = provider === CONNECTION_PROVIDERS.OPENROUTER
+        ? "OpenRouter API Key (required)"
+        : "Optional for local endpoints";
+      refs.preferFreeModelsCheckbox.disabled = provider !== CONNECTION_PROVIDERS.OPENROUTER;
+      refs.preferFreeModelsWrap.classList.toggle("hidden", provider !== CONNECTION_PROVIDERS.OPENROUTER);
+      refs.modelInputNote.textContent = provider === CONNECTION_PROVIDERS.OPENROUTER
+        ? "Leave blank to auto-select a strong OpenRouter model. If free is preferred, the app will use OpenRouter’s free router when possible."
+        : "Leave blank to auto-select when supported. You can also type a model ID manually.";
+
+      refs.refreshModelsButton.textContent = appState.modelCatalogLoading ? "Loading..." : "Load Models";
+      refs.refreshModelsButton.disabled = appState.modelCatalogLoading;
+      refs.modelCatalogSelect.disabled = appState.modelCatalogLoading;
+      refs.modelCatalogStatus.textContent = appState.modelCatalogStatusText;
+
+      const previousValue = refs.modelCatalogSelect.value;
+      refs.modelCatalogSelect.innerHTML = "";
+      const placeholderOption = document.createElement("option");
+      placeholderOption.value = "";
+      placeholderOption.textContent = appState.modelCatalogLoading
+        ? "Loading models..."
+        : "Select a loaded model to fill the Model ID";
+      refs.modelCatalogSelect.appendChild(placeholderOption);
+
+      const records = appState.modelCatalog?.records || [];
+      const sortedRecords = sortCatalogRecords(records, { provider, preferFreeModels });
+
+      if (provider === CONNECTION_PROVIDERS.OPENROUTER && preferFreeModels) {
+        const routerOption = document.createElement("option");
+        routerOption.value = "openrouter/free";
+        routerOption.textContent = "openrouter/free · free router";
+        refs.modelCatalogSelect.appendChild(routerOption);
+      }
+
+      for (const record of sortedRecords) {
+        if (!record?.id) {
+          continue;
+        }
+        const option = document.createElement("option");
+        option.value = record.id;
+        option.textContent = buildCatalogOptionLabel(record, provider);
+        refs.modelCatalogSelect.appendChild(option);
+      }
+
+      if (previousValue && Array.from(refs.modelCatalogSelect.options).some((option) => option.value === previousValue)) {
+        refs.modelCatalogSelect.value = previousValue;
+      } else {
+        syncModelCatalogSelection();
+      }
+    }
+
+    async function refreshModelCatalog() {
+      const config = getConnectionConfig();
+      if (!validateConnectionConfig(config, "loading models")) {
+        return;
+      }
+
+      if (appState.modelCatalogAbortController) {
+        appState.modelCatalogAbortController.abort();
+      }
+
+      const controller = new AbortController();
+      appState.modelCatalogAbortController = controller;
+      appState.modelCatalogLoading = true;
+      appState.modelCatalogStatusText = `Loading models from ${providerLabel(config.provider)}...`;
+      renderConnectionProviderState();
+
+      try {
+        const catalog = await fetchModelCatalog(controller.signal, config);
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        if (!catalog.ok) {
+          const errorText = catalog.errors?.[0] || "No models returned by the current endpoint.";
+          appState.modelCatalog = null;
+          appState.modelCatalogStatusText = errorText;
+          setConnectionStatus(escapeHtml(errorText), "warn");
+        } else {
+          appState.modelCatalog = catalog;
+          appState.modelCatalogSignature = `${config.provider}|${config.endpoint}|${config.apiKey ? "auth" : "anon"}`;
+          appState.modelCatalogStatusText = `${catalog.records.length} models loaded from ${providerLabel(config.provider)}.`;
+          setConnectionStatus(
+            `Loaded ${catalog.records.length} models from ${escapeHtml(providerLabel(config.provider))}.`,
+            "success"
+          );
+        }
+      } catch (error) {
+        if (error.name === "AbortError") {
+          return;
+        }
+        appState.modelCatalog = null;
+        appState.modelCatalogStatusText = error.message;
+        setConnectionStatus(escapeHtml(error.message), "error");
+      } finally {
+        if (appState.modelCatalogAbortController === controller) {
+          appState.modelCatalogAbortController = null;
+        }
+        appState.modelCatalogLoading = false;
+        renderConnectionProviderState();
+      }
+    }
+
+    function syncDisclosurePanelState(panel, stateElement, storageKey) {
+      const collapsed = !panel.open;
+      stateElement.textContent = collapsed ? "Collapsed" : "Expanded";
+      localStorage.setItem(storageKey, collapsed ? "true" : "false");
+    }
+
+    function loadPanelCollapseState() {
+      const connectionCollapsed = localStorage.getItem(STORAGE_KEYS.connectionPanelCollapsed) === "true";
+      const savedWordleCollapsed = localStorage.getItem(STORAGE_KEYS.wordleControlsPanelCollapsed);
+      const wordleCollapsed = savedWordleCollapsed == null ? true : savedWordleCollapsed === "true";
+
+      refs.connectionPanel.open = !connectionCollapsed;
+      refs.wordleControlsPanel.open = !wordleCollapsed;
+      syncDisclosurePanelState(refs.connectionPanel, refs.connectionPanelState, STORAGE_KEYS.connectionPanelCollapsed);
+      syncDisclosurePanelState(refs.wordleControlsPanel, refs.wordleControlsPanelState, STORAGE_KEYS.wordleControlsPanelCollapsed);
+    }
+
+    function saveSettings() {
+      localStorage.setItem(STORAGE_KEYS.provider, readProvider());
+      saveCurrentConnectionProfile();
+      localStorage.setItem(STORAGE_KEYS.maxTokens, refs.maxTokensInput.value);
+      localStorage.setItem(STORAGE_KEYS.temperature, refs.temperatureInput.value);
+      localStorage.setItem(STORAGE_KEYS.revealSecret, refs.revealSecretCheckbox.checked ? "true" : "false");
+    }
+
+    function loadSettings() {
+      appState.connectionProfiles = loadStoredConnectionProfiles();
+      persistConnectionProfiles();
+      localStorage.removeItem(STORAGE_KEYS.systemPrompt);
+
+      const savedProvider = normalizeProvider(localStorage.getItem(STORAGE_KEYS.provider) || CONNECTION_PROVIDERS.LLAMA_CPP);
+      const savedProfile = normalizeConnectionProfile(savedProvider, appState.connectionProfiles[savedProvider]);
+      const inferredProvider = normalizeProvider(localStorage.getItem(STORAGE_KEYS.provider) || inferProviderFromEndpoint(savedProfile.endpoint));
+
+      refs.maxTokensInput.value = localStorage.getItem(STORAGE_KEYS.maxTokens) || "16000";
+      refs.temperatureInput.value = localStorage.getItem(STORAGE_KEYS.temperature) ?? "0.2";
+      refs.revealSecretCheckbox.checked = localStorage.getItem(STORAGE_KEYS.revealSecret) === "true";
+      appState.revealSecret = refs.revealSecretCheckbox.checked;
+
+      setProvider(inferredProvider, { loadProfile: true });
+      renderConnectionProviderState();
+    }
+
+    function formatStatusLabel(game, boardLabel) {
+      if (!appState.currentSecret) {
+        return "Waiting";
+      }
+      if (game.status === "won") {
+        return `${boardLabel} solved in ${game.guesses.length}`;
+      }
+      if (game.status === "lost") {
+        return "Out of guesses";
+      }
+      if (game.status === "playing") {
+        return `${game.guesses.length}/${MAX_GUESSES} used`;
+      }
+      return "Waiting";
+    }
+
+    function formatBoardChip(game) {
+      if (!appState.currentSecret) {
+        return { text: "Idle", kind: "" };
+      }
+      if (game.status === "won") {
+        return { text: "Solved", kind: "win" };
+      }
+      if (game.status === "lost") {
+        return { text: "Failed", kind: "loss" };
+      }
+      return { text: `Turn ${game.guesses.length + 1}`, kind: "" };
+    }
+
+    function renderBoardGrid(gridElement, game) {
+      gridElement.replaceChildren();
+
+      for (let rowIndex = 0; rowIndex < MAX_GUESSES; rowIndex += 1) {
+        const row = document.createElement("div");
+        row.className = "board-row";
+        const guessRecord = game.guesses[rowIndex];
+
+        for (let columnIndex = 0; columnIndex < 5; columnIndex += 1) {
+          const tile = document.createElement("div");
+          tile.className = "tile";
+          let letter = "";
+
+          if (guessRecord) {
+            letter = guessRecord.guess[columnIndex]?.toUpperCase() || "";
+            tile.classList.add(guessRecord.feedback[columnIndex]);
+          }
+
+          tile.textContent = letter;
+          row.appendChild(tile);
+        }
+
+        gridElement.appendChild(row);
+      }
+    }
+
+    function computeKnowledgeLines(game) {
+      const correct = new Set();
+      const present = new Set();
+      const absent = new Set();
+
+      for (const record of game.guesses) {
+        for (let i = 0; i < record.guess.length; i += 1) {
+          const letter = record.guess[i].toUpperCase();
+          const feedback = record.feedback[i];
+          if (feedback === "correct") {
+            correct.add(letter);
+            present.delete(letter);
+            absent.delete(letter);
+          } else if (feedback === "present") {
+            if (!correct.has(letter)) {
+              present.add(letter);
+            }
+            absent.delete(letter);
+          } else if (!correct.has(letter) && !present.has(letter)) {
+            absent.add(letter);
+          }
+        }
+      }
+
+      return {
+        correct: Array.from(correct).sort(),
+        present: Array.from(present).sort(),
+        absent: Array.from(absent).sort(),
+      };
+    }
+
+    function renderKnowledge(container, game) {
+      const knowledge = computeKnowledgeLines(game);
+      const lines = [
+        `<strong>Correct:</strong> ${knowledge.correct.length ? knowledge.correct.join(", ") : "None"}`,
+        `<strong>Present:</strong> ${knowledge.present.length ? knowledge.present.join(", ") : "None"}`,
+        `<strong>Absent:</strong> ${knowledge.absent.length ? knowledge.absent.join(", ") : "None"}`,
+      ];
+      container.innerHTML = lines.map((line) => `<div>${line}</div>`).join("");
+    }
+
+    function renderGame() {
+      refs.boardStatusValue.textContent = appState.currentSecret ? `Board ${appState.boardNumber}` : "No board";
+      refs.aiStatusValue.textContent = appState.aiRunning ? "Running" : "Ready";
+      refs.guessCountValue.textContent = `${appState.game.guesses.length} / ${MAX_GUESSES}`;
+      refs.boardStateValue.textContent = formatStatusLabel(appState.game, "Board");
+
+      const boardChip = formatBoardChip(appState.game);
+      refs.boardChip.textContent = boardChip.text;
+      refs.boardChip.className = `board-chip ${boardChip.kind}`.trim();
+
+      refs.aiBoardChip.textContent = appState.aiRunning ? "Waiting on model" : (appState.currentSecret ? "Ready" : "Idle");
+      refs.aiBoardChip.className = `board-chip${appState.aiRunning ? " pending" : ""}`;
+
+      renderBoardGrid(refs.boardGrid, appState.game);
+      renderKnowledge(refs.boardKnowledge, appState.game);
+
+      refs.startAiButton.disabled = !canPlay() || appState.aiRunning;
+      refs.stopAiButton.disabled = !appState.aiRunning;
+      refs.generateBoardButton.disabled = appState.aiRunning;
+      refs.resetBoardButton.disabled = !appState.currentSecret;
+      if (appState.aiRunning) {
+        refs.resetBoardButton.disabled = true;
+      }
+
+      refs.boardHelpText.textContent = !appState.currentSecret
+        ? "No board yet. Generate one to start the AI run."
+        : appState.game.status === "won"
+          ? "The AI solved the board."
+          : appState.game.status === "lost"
+            ? "The AI used all six guesses."
+            : "Press Start AI to request one move. If the board is still active, press Start AI again.";
+
+      setAiActivity(appState.aiActivityText, appState.aiActivityKind);
+      renderActionLog();
+
+      const visibleSecret = appState.revealSecret && appState.currentSecret
+        ? ` Secret: ${appState.currentSecret.toUpperCase()}.`
+        : "";
+      refs.wordleInfoStatus.innerHTML = `<strong>Wordle:</strong> Built-in word bank has ${WORD_BANK.length} five-letter words.${visibleSecret}`;
+    }
+
+    function canPlay() {
+      return Boolean(appState.currentSecret) && appState.game.status === "playing";
+    }
+
+    function chooseRandomSecret() {
+      return WORD_BANK[Math.floor(Math.random() * WORD_BANK.length)];
+    }
+
+    function normalizeGuess(value) {
+      return String(value || "").trim().toLowerCase().replace(/[^a-z]/g, "");
+    }
+
+    function evaluateGuess(secret, guess) {
+      const result = Array(5).fill("absent");
+      const remaining = {};
+
+      for (let i = 0; i < 5; i += 1) {
+        if (guess[i] === secret[i]) {
+          result[i] = "correct";
+        } else {
+          remaining[secret[i]] = (remaining[secret[i]] || 0) + 1;
+        }
+      }
+
+      for (let i = 0; i < 5; i += 1) {
+        if (result[i] === "correct") {
+          continue;
+        }
+        const letter = guess[i];
+        if (remaining[letter] > 0) {
+          result[i] = "present";
+          remaining[letter] -= 1;
+        }
+      }
+
+      return result;
+    }
+
+    function getBoardSnapshot() {
+      const knowledge = computeKnowledgeLines(appState.game);
+      return {
+        board_number: appState.boardNumber,
+        player: "ai",
+        status: appState.game.status,
+        guesses_used: appState.game.guesses.length,
+        guesses_remaining: Math.max(0, MAX_GUESSES - appState.game.guesses.length),
+        guesses: appState.game.guesses.map((record, index) => ({
+          row: index + 1,
+          guess: record.guess,
+          feedback: record.feedback,
+        })),
+        used_letters: knowledge,
+      };
+    }
+
+    function submitGuessToGame(rawGuess, actorLabel) {
+      if (!appState.currentSecret) {
+        throw new Error("Generate a board first.");
+      }
+
+      const game = appState.game;
+      if (game.status !== "playing") {
+        throw new Error("The board is already finished.");
+      }
+
+      const guess = normalizeGuess(rawGuess);
+      if (guess.length !== 5) {
+        throw new Error("Guesses must be exactly five letters.");
+      }
+      if (!WORD_SET.has(guess)) {
+        throw new Error("Guess is not in the built-in word bank.");
+      }
+
+      const feedback = evaluateGuess(appState.currentSecret, guess);
+      game.guesses.push({ guess, feedback });
+
+      if (guess === appState.currentSecret) {
+        game.status = "won";
+      } else if (game.guesses.length >= MAX_GUESSES) {
+        game.status = "lost";
+      }
+
+      appendLog("info", `${actorLabel} Guess`, {
+        guess,
+        feedback,
+        guessesUsed: game.guesses.length,
+        status: game.status,
+      });
+      if (actorLabel === "AI") {
+        appendActionLog(`AI: Guessed ${guess.toUpperCase()}.`, "info");
+      }
+
+      renderGame();
+
+      if (game.status === "won") {
+        setGameStatus(`${actorLabel} solved the board in ${game.guesses.length} guess${game.guesses.length === 1 ? "" : "es"}.${appState.revealSecret ? ` Secret: ${appState.currentSecret.toUpperCase()}.` : ""}`, "success");
+      } else if (game.status === "lost") {
+        setGameStatus(`${actorLabel} used all ${MAX_GUESSES} guesses.${appState.revealSecret ? ` Secret: ${appState.currentSecret.toUpperCase()}.` : ""}`, "warn");
+      } else {
+        const turnsLeft = MAX_GUESSES - game.guesses.length;
+        setGameStatus(`${actorLabel} played ${guess.toUpperCase()}. ${turnsLeft} guess${turnsLeft === 1 ? "" : "es"} remain.${appState.revealSecret ? ` Secret: ${appState.currentSecret.toUpperCase()}.` : ""}`, "neutral");
+      }
+
+      return {
+        ok: true,
+        board: getBoardSnapshot(),
+        last_guess: guess,
+        feedback,
+      };
+    }
+
+    function generateBoard(options = {}) {
+      const { reuseSecret = false } = options;
+      const secret = reuseSecret && appState.currentSecret ? appState.currentSecret : chooseRandomSecret();
+
+      clearLog();
+      resetActionLog();
+      appState.boardNumber += 1;
+      appState.currentSecret = secret;
+      appState.game = createGame();
+      appState.aiSummary = "The AI is standing by.";
+      appState.aiTurnCount = 0;
+      appState.aiActivityText = "Idle.";
+      appState.aiActivityKind = "neutral";
+      resetLiveTrace();
+      renderGame();
+
+      setGameStatus(
+        `Board ${appState.boardNumber} is ready.${appState.revealSecret ? ` Secret: ${secret.toUpperCase()}.` : ""}`,
+        "success"
+      );
+    }
+
+    function boardFinishedMessage(game) {
+      if (game.status === "won") {
+        return "Board already solved.";
+      }
+      if (game.status === "lost") {
+        return "Board already lost.";
+      }
+      return "Board still active.";
+    }
+
+    function buildWordleToolDefinitions() {
+      return [
+        {
+          type: "function",
+          function: {
+            name: "get_board_state",
+            description: "Inspect the current Wordle state for the board, including previous guesses, feedback, used letters, and remaining turns.",
+            parameters: {
+              type: "object",
+              properties: {},
+              additionalProperties: false,
+            },
+          },
+        },
+        {
+          type: "function",
+          function: {
+            name: "submit_guess",
+            description: "Submit one lowercase five-letter guess on the board. Use this at most once per turn.",
+            parameters: {
+              type: "object",
+              properties: {
+                guess: {
+                  type: "string",
+                  description: "Lowercase five-letter word from the built-in bank.",
+                },
+              },
+              required: ["guess"],
+              additionalProperties: false,
+            },
+          },
+        },
+      ];
+    }
+
+    function buildAiTurnPrompt() {
+      return [
+        `Play AI VS Wordle board ${appState.boardNumber}.`,
+        "You are the AI playing Wordle on this board.",
+        "Use tools to inspect the board and choose one guess for this turn.",
+        "Use get_board_state when needed, submit at most one guess with submit_guess, then finish with a short summary.",
+      ].join(" ");
+    }
+
+    function appendToolTraceLine(label, payload) {
+      const body = typeof payload === "string" ? payload : JSON.stringify(payload, null, 2);
+      appendLiveTrace(`${label}\n${body}\n\n`);
+    }
+
+    function parseToolArguments(rawArguments) {
+      if (!rawArguments) {
+        return {};
+      }
+      if (typeof rawArguments === "object") {
+        return rawArguments;
+      }
+      try {
+        return JSON.parse(rawArguments);
+      } catch (error) {
+        throw new Error("Tool call arguments were not valid JSON.");
+      }
+    }
+
+    function safeParseToolArguments(rawArguments) {
+      try {
+        return parseToolArguments(rawArguments);
+      } catch (error) {
+        return { _parse_error: error.message, raw: rawArguments };
+      }
+    }
+
+    function runWordleTool(name, rawArguments, toolContext) {
+      const args = parseToolArguments(rawArguments);
+
+      if (name === "get_board_state") {
+        return {
+          ok: true,
+          board: getBoardSnapshot(),
+          match: {
+            board_number: appState.boardNumber,
+            winner: appState.game.status === "won" ? "ai" : appState.game.status === "lost" ? "none" : "open",
+            note: boardFinishedMessage(appState.game),
+          },
+        };
+      }
+
+      if (name === "submit_guess") {
+        if (toolContext.submittedGuess) {
+          return {
+            ok: false,
+            error: "submit_guess has already been used this turn. End the turn with a short summary instead.",
+            board: getBoardSnapshot(),
+          };
+        }
+        toolContext.submittedGuess = true;
+        return submitGuessToGame(args.guess, "AI");
+      }
+
+      return {
+        ok: false,
+        error: `Unknown tool: ${name}`,
+      };
+    }
+
+    async function runAiToolLoop(strategy, signal) {
+      const toolContext = { submittedGuess: false };
+      const tools = buildWordleToolDefinitions();
+      const turnPrompt = buildAiTurnPrompt();
+      const messages = [];
+
+      if (strategy.systemPrompt) {
+        messages.push({
+          role: "system",
+          content: strategy.systemPrompt,
+        });
+      }
+
+      messages.push({
+        role: "user",
+        content: turnPrompt,
+      });
+
+      let requestId = "";
+      let finalText = "";
+      let finalReasoning = "";
+      let steps = 0;
+      let toolCallCount = 0;
+      let packetCount = 0;
+      let streamedReasoningStarted = false;
+      let streamedOutputStarted = false;
+      const streamedToolCalls = new Map();
+
+      appendLog("info", "AI Turn Request", {
+        boardNumber: appState.boardNumber,
+        model: strategy.resolvedModel || null,
+        systemPrompt: strategy.systemPrompt || null,
+        turnPrompt,
+        tools: tools.map((entry) => ({
+          name: entry.function.name,
+          description: entry.function.description,
+        })),
+      });
+
+      while (steps < TOOL_MAX_STEPS) {
+        steps += 1;
+        startThinkingAction();
+        setAiActivity(`Awaiting model response for step ${steps}...`, "busy");
+        appState.liveTraceStatus = `Awaiting model response for step ${steps}...`;
+        renderLiveTrace();
+        appendToolTraceLine("[status]", `Awaiting model response for step ${steps}.`);
+
+        const payload = {
+          ...(strategy.sendModel ? { model: strategy.resolvedModel } : {}),
+          messages,
+          tools,
+          tool_choice: "auto",
+          parallel_tool_calls: false,
+          max_tokens: strategy.maxTokens,
+          ...withOptionalTemperature(strategy.temperature),
+          ...getChatRequestControls(strategy),
+        };
+
+        const response = await sendChatCompletionsStreamingRequest(payload, signal, {
+          onPacket(packet) {
+            packetCount += 1;
+            setAiActivity(`Receiving model stream... ${packetCount} packet${packetCount === 1 ? "" : "s"} received.`, "busy");
+            appState.liveTraceStatus = `Receiving model stream... ${packetCount} packet${packetCount === 1 ? "" : "s"} received.`;
+            renderLiveTrace();
+          },
+          onReasoningDelta(reasoningDelta) {
+            if (!reasoningDelta) {
+              return;
+            }
+            if (!streamedReasoningStarted) {
+              appendLiveTrace("[assistant reasoning]\n");
+              streamedReasoningStarted = true;
+            }
+            appendLiveTrace(reasoningDelta);
+          },
+          onOutputDelta(outputDelta) {
+            if (!outputDelta) {
+              return;
+            }
+            if (!streamedOutputStarted) {
+              appendLiveTrace(`${streamedReasoningStarted ? "\n\n" : ""}[assistant output]\n`);
+              streamedOutputStarted = true;
+            }
+            appendLiveTrace(outputDelta);
+          },
+          onToolCallDelta(toolCallDelta, snapshot) {
+            const index = Number.isInteger(toolCallDelta.index) ? toolCallDelta.index : 0;
+            const streamState = streamedToolCalls.get(index) || {
+              headerShown: false,
+              argumentsShown: false,
+            };
+            const currentName = snapshot.function?.name || "";
+            const argumentDelta = toolCallDelta.function?.arguments || "";
+            const shouldShowHeader = !streamState.headerShown && (
+              argumentDelta
+              || currentName === "get_board_state"
+              || currentName === "submit_guess"
+            );
+
+            if (shouldShowHeader) {
+              appendLiveTrace(`\n\n[tool call ${index + 1}] ${currentName || "pending"}\n`);
+              streamState.headerShown = true;
+            }
+            if (argumentDelta) {
+              if (!streamState.argumentsShown) {
+                appendLiveTrace("[arguments]\n");
+                streamState.argumentsShown = true;
+              }
+              appendLiveTrace(argumentDelta);
+            }
+            streamedToolCalls.set(index, streamState);
+          },
+        });
+        requestId = response.requestId || requestId;
+        finishThinkingAction();
+        if (response.streamed === false) {
+          appendToolTraceLine("[status]", "Server returned a non-streaming response.");
+          appendActionLog("AI: The server returned a non-streaming response.", "warn");
+        }
+        const assistantMessage = response.data?.choices?.[0]?.message || {};
+        const assistantText = extractChatMessageText(response.data);
+        const reasoningText = extractChatReasoningText(response.data);
+        const toolCalls = Array.isArray(assistantMessage.tool_calls) ? assistantMessage.tool_calls : [];
+
+        if (reasoningText) {
+          appendToolTraceLine("[assistant reasoning]", reasoningText);
+          finalReasoning = reasoningText;
+        } else {
+          const thinkText = extractVisibleThinkText(assistantText);
+          if (thinkText) {
+            appendToolTraceLine("[assistant reasoning]", thinkText);
+            finalReasoning = thinkText;
+          }
+        }
+
+        if (toolCalls.length === 0) {
+          appState.liveTraceStatus = "Model returned no tool calls.";
+          renderLiveTrace();
+          appendToolTraceLine("[status]", "Model returned no tool calls.");
+          appendActionLog("AI: Returned no tool calls.", "warn");
+          finalText = stripThinkTags(assistantText) || assistantText || "[no assistant summary returned]";
+          break;
+        }
+
+        toolCallCount += toolCalls.length;
+        setAiActivity(`Running ${toolCalls.length} tool call${toolCalls.length === 1 ? "" : "s"}...`, "busy");
+        appState.liveTraceStatus = `Running ${toolCalls.length} tool call${toolCalls.length === 1 ? "" : "s"}...`;
+        renderLiveTrace();
+
+        messages.push({
+          role: "assistant",
+          content: assistantMessage.content || assistantText || "",
+          tool_calls: toolCalls,
+        });
+
+        for (const toolCall of toolCalls) {
+          const functionName = toolCall.function?.name || "";
+          const functionArguments = toolCall.function?.arguments || "{}";
+          let toolOutput;
+
+          try {
+            toolOutput = runWordleTool(functionName, functionArguments, toolContext);
+          } catch (error) {
+            toolOutput = { ok: false, error: error.message };
+          }
+
+          appendToolTraceLine(`[tool] ${functionName}`, toolOutput);
+          if (functionName === "get_board_state") {
+            appendActionLog(
+              toolOutput.ok ? "AI: Inspected the board." : `AI: get_board_state failed: ${toolOutput.error || "Unknown error."}`,
+              toolOutput.ok ? "info" : "error"
+            );
+          } else if (functionName === "submit_guess" && !toolOutput.ok) {
+            appendActionLog(`AI: submit_guess failed: ${toolOutput.error || "Unknown error."}`, "error");
+          } else if (functionName && functionName !== "submit_guess") {
+            appendActionLog(`AI: Called ${functionName}.`, toolOutput.ok ? "info" : "warn");
+          }
+          appendLog(toolOutput.ok ? "info" : "warn", "AI Tool Call", {
+            boardNumber: appState.boardNumber,
+            name: functionName,
+            arguments: safeParseToolArguments(functionArguments),
+            result: toolOutput,
+          });
+
+          messages.push({
+            role: "tool",
+            tool_call_id: toolCall.id,
+            name: functionName,
+            content: JSON.stringify(toolOutput),
+          });
+        }
+      }
+
+      if (!finalText && steps >= TOOL_MAX_STEPS) {
+        finalText = "The AI reached the tool-step limit before finishing the turn.";
+      }
+
+      return {
+        requestId,
+        finalText,
+        finalReasoning,
+        submittedGuess: toolContext.submittedGuess,
+        toolCallCount,
+        packetCount,
+        steps,
+      };
+    }
+
+    function requestAiStop(reason = "AI stopped.") {
+      appState.llmStopReason = reason;
+      if (appState.llmAbortController) {
+        appState.llmAbortController.abort();
+      }
+      finishThinkingAction();
+      appendActionLog(`AI: ${reason}`, "warn");
+      setAiActivity(reason, "warn");
+      appState.liveTraceStatus = reason;
+      renderLiveTrace();
+    }
+
+    async function runAiTurn() {
+      if (!appState.currentSecret) {
+        setGameStatus("Generate a board before asking the AI to play.", "warn");
+        return;
+      }
+      if (!canPlay() || appState.aiRunning) {
+        return;
+      }
+
+      const config = getConnectionConfig();
+      if (!validateConnectionConfig(config, "running the AI")) {
+        return;
+      }
+
+      appState.aiRunning = true;
+      appState.llmStopReason = "";
+      appState.llmAbortController = new AbortController();
+      appState.aiTurnCount += 1;
+      appState.aiSummary = "Waiting for the model to respond...";
+      appendActionLog("AI: Starting a new turn.", "info");
+      setAiActivity("Connecting to the model...", "busy");
+      renderGame();
+
+      startLiveTraceTurn(appState.aiTurnCount);
+      appendLiveTrace("Planning move with Wordle tools...\n\n");
+      appendToolTraceLine("[status]", "Connecting to the model.");
+      setConnectionStatus("Preparing AI request...", "neutral");
+
+      try {
+        const strategy = await resolveConnectionStrategy(appState.llmAbortController.signal);
+        if (!strategy.resolvedModel && strategy.provider !== CONNECTION_PROVIDERS.LLAMA_CPP) {
+          throw new Error("Tool-driven AI play needs a model ID for this endpoint. Load models or enter one manually.");
+        }
+
+        const aiStrategy = {
+          ...strategy,
+          mode: "chat",
+          sendModel: Boolean(strategy.resolvedModel) || strategy.sendModel,
+        };
+
+        appState.currentModelLabel = strategy.resolvedModel || strategy.detectedModel || "Auto";
+        setConnectionStatus(
+          `Running AI turn through ${escapeHtml(providerLabel(strategy.provider))}${appState.currentModelLabel !== "Auto" ? ` with ${escapeHtml(appState.currentModelLabel)}` : ""} via chat completions...`,
+          "neutral"
+        );
+
+        const result = await runAiToolLoop(aiStrategy, appState.llmAbortController.signal);
+
+        if (result.finalReasoning && !appState.liveTraceText.includes(result.finalReasoning)) {
+          appendToolTraceLine("[assistant reasoning]", result.finalReasoning);
+        }
+
+        if (result.finalText && !appState.liveTraceText.includes(result.finalText)) {
+          appendToolTraceLine("[assistant summary]", result.finalText);
+        }
+
+        appState.aiSummary = result.finalText || (result.submittedGuess ? "The AI submitted a guess." : "The AI did not submit a guess.");
+        renderGame();
+        finalizeLiveTraceTurn(
+          result.submittedGuess
+            ? "Turn completed."
+            : "Turn completed without a submitted guess."
+        );
+        setConnectionStatus(
+          `AI turn completed${result.requestId ? ` (request id: ${escapeHtml(result.requestId)})` : ""}.`,
+          result.submittedGuess ? "success" : "warn"
+        );
+        appendLog(result.submittedGuess ? "success" : "warn", "AI Turn Completed", {
+          boardNumber: appState.boardNumber,
+          requestId: result.requestId || null,
+          model: appState.currentModelLabel,
+          packetCount: result.packetCount || 0,
+          submittedGuess: result.submittedGuess,
+          toolCallCount: result.toolCallCount,
+          steps: result.steps,
+          summary: result.finalText,
+        });
+
+        if (result.submittedGuess) {
+          setAiActivity("Turn completed.", "neutral");
+        } else if (appState.game.status === "playing") {
+          setAiActivity("Model returned no tool calls. Press Start AI to try again.", "warn");
+          setGameStatus("The AI finished without submitting a guess. Press Start AI again to retry.", "warn");
+          appState.aiSummary = result.finalText || "The model returned no tool calls and the board is still active.";
+        } else {
+          setAiActivity("Turn completed.", "neutral");
+        }
+      } catch (error) {
+        const isAbort = error.name === "AbortError";
+        const message = isAbort ? (appState.llmStopReason || "AI stopped.") : error.message;
+        finishThinkingAction();
+        appState.aiSummary = isAbort ? "AI run stopped." : message;
+        finalizeLiveTraceTurn(isAbort ? "AI stopped." : `AI run failed: ${message}`);
+        setAiActivity(message, isAbort ? "warn" : "error");
+        setConnectionStatus(escapeHtml(message), isAbort ? "warn" : "error");
+        if (!isAbort) {
+          appendActionLog(`AI: Run failed: ${message}`, "error");
+        }
+        appendLog(isAbort ? "warn" : "error", isAbort ? "AI Turn Stopped" : "AI Turn Failed", {
+          boardNumber: appState.boardNumber,
+          error: message,
+        });
+      } finally {
+        appState.aiRunning = false;
+        appState.llmAbortController = null;
+        renderGame();
+      }
+    }
+
+    async function testConnection() {
+      const config = getConnectionConfig();
+      if (!validateConnectionConfig(config, "testing")) {
+        return;
+      }
+
+      refs.testConnectionButton.disabled = true;
+      setConnectionStatus("Testing endpoint...", "neutral");
+
+      try {
+        const strategy = await resolveConnectionStrategy();
+        let text = "";
+        let reasoning = "";
+        let requestId = "";
+
+        if (strategy.mode === "chat") {
+          const requestPayload = {
+            messages: [
+              { role: "user", content: "Reply with OK only." },
+            ],
+            max_tokens: strategy.maxTokens,
+            ...withOptionalTemperature(strategy.temperature),
+            ...getChatRequestControls(strategy),
+          };
+          if (strategy.sendModel) {
+            requestPayload.model = strategy.resolvedModel;
+          }
+
+          const response = await sendChatCompletionsRequest(requestPayload);
+          reasoning = extractChatReasoningText(response.data);
+          text = extractChatMessageText(response.data) || (reasoning ? "[reasoning-only response]" : "No text returned.");
+          requestId = response.requestId;
+        } else {
+          const requestPayload = {
+            input: "Reply with OK only.",
+            max_output_tokens: strategy.maxTokens,
+            ...withOptionalTemperature(strategy.temperature),
+          };
+          if (strategy.sendModel) {
+            requestPayload.model = strategy.resolvedModel;
+          }
+
+          const response = await sendResponsesRequest(requestPayload);
+          reasoning = extractResponseReasoningText(response.data);
+          text = extractResponseText(response.data) || "No text returned.";
+          requestId = response.requestId;
+        }
+
+        setConnectionStatus(
+          `Connected to ${escapeHtml(providerLabel(strategy.provider))} via ${strategy.mode === "chat" ? "chat completions" : "responses"}${strategy.resolvedModel ? ` using ${escapeHtml(strategy.resolvedModel)}` : ""}. Response: ${escapeHtml(text)}${requestId ? ` (request id: ${requestId})` : ""}`,
+          "success"
+        );
+        appendLog("success", "Connection Test", {
+          provider: strategy.provider,
+          endpoint: strategy.endpoint,
+          backend: strategy.backend,
+          mode: strategy.mode,
+          requestedModel: strategy.requestedModel,
+          detectedModel: strategy.detectedModel,
+          resolvedModel: strategy.resolvedModel,
+          sendModel: strategy.sendModel,
+          maxTokens: strategy.maxTokens,
+          temperature: strategy.temperature,
+          disableThinking: shouldApplyThinkingToggle(strategy),
+          thinkingToggleState: appState.thinkingToggleState,
+          modelSource: strategy.modelSource,
+          sentAuthorization: strategy.sentAuthorization,
+          requestId,
+          reasoning: reasoning || null,
+          response: text,
+        });
+      } catch (error) {
+        setConnectionStatus(escapeHtml(error.message), "error");
+        appendLog("error", "Connection Test Failed", {
+          endpoint: config.endpoint,
+          error: error.message,
+        });
+      } finally {
+        refs.testConnectionButton.disabled = false;
+      }
+    }
+
+    async function testReasoningOutput() {
+      const config = getConnectionConfig();
+      if (!validateConnectionConfig(config, "testing reasoning")) {
+        return;
+      }
+      if (appState.aiRunning) {
+        setConnectionStatus("Stop the current AI run before testing reasoning.", "warn");
+        return;
+      }
+
+      refs.testReasoningButton.disabled = true;
+      setConnectionStatus("Testing reasoning output...", "neutral");
+
+      try {
+        const strategy = await resolveConnectionStrategy();
+        const prompt = "Reason step by step internally, then reply with exactly OK.";
+        let analysis;
+        let requestId = "";
+
+        if (strategy.mode === "chat") {
+          const requestPayload = {
+            messages: [
+              { role: "user", content: prompt },
+            ],
+            max_tokens: strategy.maxTokens,
+            ...withOptionalTemperature(strategy.temperature),
+          };
+          if (strategy.sendModel) {
+            requestPayload.model = strategy.resolvedModel;
+          }
+
+          const response = await sendChatCompletionsRequest(requestPayload);
+          analysis = analyzeChatProbe(response.data);
+          requestId = response.requestId;
+        } else {
+          const requestPayload = {
+            input: prompt,
+            max_output_tokens: strategy.maxTokens,
+            ...withOptionalTemperature(strategy.temperature),
+          };
+          if (strategy.sendModel) {
+            requestPayload.model = strategy.resolvedModel;
+          }
+
+          const response = await sendResponsesRequest(requestPayload);
+          analysis = analyzeResponsesProbe(response.data);
+          requestId = response.requestId;
+        }
+
+        appState.reasoningTestState = analysis.hasReasoning ? "detected" : "not_detected";
+
+        setConnectionStatus(
+          analysis.hasReasoning
+            ? `Reasoning output detected on the current ${strategy.mode === "chat" ? "chat" : "responses"} path.`
+            : `Reasoning output was not detected on the current ${strategy.mode === "chat" ? "chat" : "responses"} path.`,
+          analysis.hasReasoning ? "success" : "warn"
+        );
+
+        appendLog(analysis.hasReasoning ? "success" : "warn", "Reasoning Test", {
+          provider: strategy.provider,
+          endpoint: strategy.endpoint,
+          backend: strategy.backend,
+          mode: strategy.mode,
+          requestedModel: strategy.requestedModel,
+          detectedModel: strategy.detectedModel,
+          resolvedModel: strategy.resolvedModel,
+          sendModel: strategy.sendModel,
+          maxTokens: strategy.maxTokens,
+          temperature: strategy.temperature,
+          requestId,
+          reasoningDetected: analysis.hasReasoning,
+          finishReason: analysis.finishReason || null,
+          reasoning: analysis.reasoning || null,
+          response: analysis.finalText || analysis.text || null,
+        });
+      } catch (error) {
+        setConnectionStatus(escapeHtml(error.message), "error");
+        appendLog("error", "Reasoning Test Failed", {
+          endpoint: config.endpoint,
+          error: error.message,
+        });
+      } finally {
+        refs.testReasoningButton.disabled = false;
+      }
+    }
+
+    async function testThinkingToggle() {
+      const { endpoint } = getConnectionConfig();
+      if (!endpoint) {
+        setConnectionStatus("Fill in the endpoint URL before testing the thinking toggle.", "warn");
+        return;
+      }
+      if (appState.aiRunning) {
+        setConnectionStatus("Stop the current AI run before testing the thinking toggle.", "warn");
+        return;
+      }
+
+      refs.testThinkingToggleButton.disabled = true;
+      setConnectionStatus("Testing thinking toggle...", "neutral");
+
+      try {
+        const strategy = await resolveConnectionStrategy();
+        if (!canProbeThinkingToggle(strategy)) {
+          appState.thinkingToggleState = "unsupported";
+          renderThinkingToggleControl();
+          setConnectionStatus("Thinking toggle test is only available for llama.cpp chat-completions on the current endpoint.", "warn");
+          appendLog("warn", "Thinking Toggle Test", {
+            endpoint: strategy.endpoint,
+            backend: strategy.backend,
+            mode: strategy.mode,
+            maxTokens: strategy.maxTokens,
+            temperature: strategy.temperature,
+            supported: false,
+            state: "unsupported",
+            message: "Current endpoint is not using the llama.cpp chat-completions path.",
+          });
+          return;
+        }
+
+        const prompt = "Reason step by step internally, then reply with exactly OK.";
+        const baselinePayload = {
+          messages: [
+            { role: "user", content: prompt },
+          ],
+          max_tokens: strategy.maxTokens,
+          ...withOptionalTemperature(strategy.temperature),
+        };
+        if (strategy.sendModel) {
+          baselinePayload.model = strategy.resolvedModel;
+        }
+
+        const baselineResponse = await sendChatCompletionsRequest(baselinePayload);
+        const baseline = analyzeChatProbe(baselineResponse.data);
+
+        const toggledResponse = await sendChatCompletionsRequest(
+          {
+            ...baselinePayload,
+            ...getChatRequestControls(strategy, { forceDisableThinking: true }),
+          }
+        );
+        const toggled = analyzeChatProbe(toggledResponse.data);
+
+        let state = "unsupported";
+        let kind = "warn";
+        let message = "Thinking toggle did not suppress reasoning on the current model/server path.";
+
+        if (baseline.hasReasoning && !toggled.hasReasoning && looksLikeOk(toggled.finalText)) {
+          state = "supported";
+          kind = "success";
+          message = "Thinking can be turned on and off on the current model/server path. Checkbox enabled.";
+        } else if (!baseline.hasReasoning && !toggled.hasReasoning && looksLikeOk(toggled.finalText)) {
+          state = "inconclusive";
+          message = "Thinking toggle test was inconclusive because the baseline reply did not expose reasoning.";
+        }
+
+        appState.thinkingToggleState = state;
+        appState.thinkingToggleSignature = state === "supported" ? capabilitySignature(strategy) : "";
+        renderThinkingToggleControl();
+        setConnectionStatus(message, kind);
+        appendLog(kind, "Thinking Toggle Test", {
+          provider: strategy.provider,
+          endpoint: strategy.endpoint,
+          backend: strategy.backend,
+          mode: strategy.mode,
+          requestedModel: strategy.requestedModel,
+          detectedModel: strategy.detectedModel,
+          resolvedModel: strategy.resolvedModel,
+          sendModel: strategy.sendModel,
+          maxTokens: strategy.maxTokens,
+          temperature: strategy.temperature,
+          supported: state === "supported",
+          state,
+          baseline: {
+            requestId: baselineResponse.requestId,
+            finishReason: baseline.finishReason || null,
+            reasoningDetected: baseline.hasReasoning,
+            reasoning: baseline.reasoning || null,
+            response: baseline.finalText || baseline.text || null,
+          },
+          toggled: {
+            requestId: toggledResponse.requestId,
+            finishReason: toggled.finishReason || null,
+            reasoningDetected: toggled.hasReasoning,
+            reasoning: toggled.reasoning || null,
+            response: toggled.finalText || toggled.text || null,
+          },
+        });
+      } catch (error) {
+        appState.thinkingToggleState = "unsupported";
+        renderThinkingToggleControl();
+        setConnectionStatus(escapeHtml(error.message), "error");
+        appendLog("error", "Thinking Toggle Test Failed", {
+          endpoint,
+          error: error.message,
+        });
+      } finally {
+        refs.testThinkingToggleButton.disabled = false;
+      }
+    }
+
+    refs.endpointInput.addEventListener("input", () => {
+      resetCapabilityTests();
+      clearModelCatalog("Model catalog cleared because the endpoint changed.");
+      saveSettings();
+    });
+
+    for (const button of refs.providerCards) {
+      button.addEventListener("click", () => {
+        if (button.dataset.provider === readProvider()) {
+          return;
+        }
+        saveCurrentConnectionProfile();
+        setProvider(button.dataset.provider, { loadProfile: true });
+        resetCapabilityTests();
+        clearModelCatalog(`No model catalog loaded for ${providerLabel(readProvider())} yet.`);
+        saveSettings();
+      });
+    }
+
+    refs.apiKeyInput.addEventListener("input", () => {
+      clearModelCatalog("Model catalog cleared because the API key changed.");
+      saveSettings();
+    });
+
+    refs.modelInput.addEventListener("input", () => {
+      resetCapabilityTests();
+      syncModelCatalogSelection();
+      saveSettings();
+    });
+
+    refs.modelCatalogSelect.addEventListener("change", () => {
+      refs.modelInput.value = refs.modelCatalogSelect.value.trim();
+      syncModelCatalogSelection();
+      resetCapabilityTests();
+      saveSettings();
+    });
+
+    refs.refreshModelsButton.addEventListener("click", refreshModelCatalog);
+    refs.preferFreeModelsCheckbox.addEventListener("change", () => {
+      renderConnectionProviderState();
+      saveSettings();
+    });
+    refs.maxTokensInput.addEventListener("input", saveSettings);
+    refs.temperatureInput.addEventListener("input", saveSettings);
+    refs.systemPromptInput.addEventListener("input", saveSettings);
+    refs.revealSecretCheckbox.addEventListener("change", () => {
+      appState.revealSecret = refs.revealSecretCheckbox.checked;
+      saveSettings();
+      renderGame();
+      if (appState.currentSecret) {
+        setGameStatus(
+          `Board ${appState.boardNumber} is active.${appState.revealSecret ? ` Secret: ${appState.currentSecret.toUpperCase()}.` : ""}`,
+          "neutral"
+        );
+      }
+    });
+
+    refs.disableThinkingCheckbox.addEventListener("change", () => {
+      setConnectionStatus(
+        refs.disableThinkingCheckbox.checked
+          ? "Thinking will be disabled for supported chat requests."
+          : "Thinking will not be modified for normal requests.",
+        "neutral"
+      );
+    });
+
+    refs.connectionPanel.addEventListener("toggle", () => {
+      syncDisclosurePanelState(refs.connectionPanel, refs.connectionPanelState, STORAGE_KEYS.connectionPanelCollapsed);
+    });
+
+    refs.wordleControlsPanel.addEventListener("toggle", () => {
+      syncDisclosurePanelState(refs.wordleControlsPanel, refs.wordleControlsPanelState, STORAGE_KEYS.wordleControlsPanelCollapsed);
+    });
+
+    refs.testConnectionButton.addEventListener("click", testConnection);
+    refs.testReasoningButton.addEventListener("click", testReasoningOutput);
+    refs.testThinkingToggleButton.addEventListener("click", testThinkingToggle);
+    refs.generateBoardButton.addEventListener("click", () => generateBoard({ reuseSecret: false }));
+    refs.resetBoardButton.addEventListener("click", () => generateBoard({ reuseSecret: true }));
+    refs.startAiButton.addEventListener("click", runAiTurn);
+    refs.stopAiButton.addEventListener("click", () => requestAiStop("AI stopped by user."));
+    refs.copyLogButton.addEventListener("click", copyLog);
+    refs.clearLogButton.addEventListener("click", clearLog);
+
+    loadSettings();
+    loadPanelCollapseState();
+    resetCapabilityTests();
+    resetLiveTrace();
+    generateBoard();
+  </script>
+</body>
+</html>
