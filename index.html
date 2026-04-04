@@ -3432,12 +3432,14 @@ How to play:
     }
 
     function generateBoard(options = {}) {
-      const { reuseSecret = false } = options;
+      const { reuseSecret = false, preserveBoardNumber = false } = options;
       const secret = reuseSecret && appState.currentSecret ? appState.currentSecret : chooseRandomSecret();
 
       clearLog();
       resetActionLog();
-      appState.boardNumber += 1;
+      if (!preserveBoardNumber || !appState.boardNumber) {
+        appState.boardNumber += 1;
+      }
       appState.currentSecret = secret;
       appState.game = createGame();
       appState.aiSummary = "The AI is standing by.";
@@ -3448,7 +3450,7 @@ How to play:
       renderGame();
 
       setGameStatus(
-        `Board ${appState.boardNumber} is ready.${appState.revealSecret ? ` Secret: ${secret.toUpperCase()}.` : ""}`,
+        `${reuseSecret && preserveBoardNumber ? `Board ${appState.boardNumber} was reset.` : `Board ${appState.boardNumber} is ready.`}${appState.revealSecret ? ` Secret: ${secret.toUpperCase()}.` : ""}`,
         "success"
       );
     }
@@ -4424,7 +4426,7 @@ How to play:
     refs.testReasoningButton.addEventListener("click", testReasoningOutput);
     refs.testThinkingToggleButton.addEventListener("click", testThinkingToggle);
     refs.generateBoardButton.addEventListener("click", () => generateBoard({ reuseSecret: false }));
-    refs.resetBoardButton.addEventListener("click", () => generateBoard({ reuseSecret: true }));
+    refs.resetBoardButton.addEventListener("click", () => generateBoard({ reuseSecret: true, preserveBoardNumber: true }));
     refs.startAiButton.addEventListener("click", runAiTurn);
     refs.stopAiButton.addEventListener("click", () => requestAiStop("AI stopped by user."));
     refs.copyLogButton.addEventListener("click", copyLog);
