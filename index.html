@@ -1249,8 +1249,18 @@
               <div class="panel-body">
                 <div class="fields">
                   <div class="field wide">
+                    <label for="gameModeSelect">Game Mode</label>
+                    <div class="select-shell">
+                      <select id="gameModeSelect">
+                        <option value="default">Default</option>
+                        <option value="simplified">Simplified</option>
+                      </select>
+                    </div>
+                    <div class="field-note" id="gameModeNote">Default mode exposes board inspection plus guess submission tools.</div>
+                  </div>
+                  <div class="field wide">
                     <label for="systemPromptInput">AI System Prompt</label>
-                    <textarea id="systemPromptInput" spellcheck="false">You are an AI playing the game Wordle. Analyze the current board and make strategic guesses to win.
+                    <textarea id="systemPromptInput" spellcheck="false">You are playing the game Wordle. Analyze the available board information and make strategic guesses to win.
 
 Game rules:
 - The secret is a five-letter word.
@@ -1261,18 +1271,14 @@ Game rules:
   - absent: the letter is not available elsewhere for that guess after Wordle duplicate-letter rules are applied.
 
 How to play:
-- Start each turn by inspecting the current board.
-- Use candidate filtering when useful.
+- Use the board information provided for the current turn.
 - Submit at most one guess during a turn.
 - Prefer strong information-rich guesses early, then narrow your options from the revealed clues.
 - If the board is already finished, do not submit another guess.
-
-Available tools:
-- get_board_state: inspect the current board, previous guesses, clue feedback, used letters, and remaining turns.
-- submit_guess: submit one lowercase five-letter guess to the board.
+- Use only the tools available in the current game mode.
 
 After you finish tool use, respond with a short summary of what you did and why.</textarea>
-                    <div class="field-note">This prompt is sent for every AI turn and explains the game, the allowed actions, and the available Wordle tools.</div>
+                    <div class="field-note">This prompt is used as the base instruction text. Simplified mode adds the live board state directly into the system prompt for each retry.</div>
                   </div>
                   <div class="field wide">
                     <label class="checkbox-chip">
@@ -1281,7 +1287,7 @@ After you finish tool use, respond with a short summary of what you did and why.
                     </label>
                   </div>
                 </div>
-                <div class="tool-list">
+                <div class="tool-list" id="toolList">
                   <div class="tool-item">
                     <strong>`get_board_state`</strong>
                     <span>Returns the current board state, prior feedback, remaining guesses, and used-letter knowledge.</span>
@@ -1342,7 +1348,6 @@ After you finish tool use, respond with a short summary of what you did and why.
                   <span class="board-chip" id="boardChip">Idle</span>
                 </header>
                 <div class="board-grid" id="boardGrid" aria-label="Wordle board"></div>
-                <div class="knowledge-strip" id="boardKnowledge"></div>
                 <div class="board-controls">
                   <div class="mini-note" id="boardHelpText">The AI will inspect this board and submit guesses until it solves the puzzle or runs out of turns.</div>
                 </div>
@@ -1352,7 +1357,7 @@ After you finish tool use, respond with a short summary of what you did and why.
                 <header>
                   <div>
                     <h3>AI Controls</h3>
-                    <p>The model uses Wordle tools against the board. Press Start AI to request one move. If the board is still active, press Start AI again.</p>
+                    <p>The model uses Wordle tools against the board to solve the puzzle.</p>
                   </div>
                   <span class="board-chip" id="aiBoardChip">Idle</span>
                 </header>
@@ -1376,7 +1381,6 @@ After you finish tool use, respond with a short summary of what you did and why.
         <div class="panel-head">
           <div>
             <h2>Live Reasoning</h2>
-            <p>Tool calls, AI summaries, and exposed reasoning are streamed here during each AI turn.</p>
           </div>
           <div id="liveTraceBytes" class="mini-note reasoning-bytes">(0 bytes)</div>
         </div>
@@ -1438,6 +1442,7 @@ After you finish tool use, respond with a short summary of what you did and why.
       maxTokens: "agentvswordle.maxTokens",
       temperature: "agentvswordle.temperature",
       systemPrompt: "agentvswordle.systemPrompt",
+      gameMode: "agentvswordle.gameMode",
       connectionPanelCollapsed: "agentvswordle.connectionPanelCollapsed",
       wordleControlsPanelCollapsed: "agentvswordle.wordleControlsPanelCollapsed",
       revealSecret: "agentvswordle.revealSecret",
@@ -1494,9 +1499,15 @@ After you finish tool use, respond with a short summary of what you did and why.
       "wrong", "yield", "young", "zebra"
     ];
 
-    const WORD_SET = new Set(WORD_BANK);
     const MAX_GUESSES = 6;
     const TOOL_MAX_STEPS = 8;
+    const SIMPLIFIED_NO_TOOL_CALL_LIMIT = 5;
+    const LIVE_TRACE_FLUSH_MS = 50;
+    const LIVE_TRACE_MAX_CHARS = 24000;
+    const GAME_MODES = {
+      DEFAULT: "default",
+      SIMPLIFIED: "simplified",
+    };
 
     const refs = {
       providerCards: Array.from(document.querySelectorAll(".provider-card")),
@@ -1522,8 +1533,11 @@ After you finish tool use, respond with a short summary of what you did and why.
       connectionPanelState: document.getElementById("connectionPanelState"),
       wordleControlsPanel: document.getElementById("wordleControlsPanel"),
       wordleControlsPanelState: document.getElementById("wordleControlsPanelState"),
+      gameModeSelect: document.getElementById("gameModeSelect"),
+      gameModeNote: document.getElementById("gameModeNote"),
       systemPromptInput: document.getElementById("systemPromptInput"),
       revealSecretCheckbox: document.getElementById("revealSecretCheckbox"),
+      toolList: document.getElementById("toolList"),
       connectionStatus: document.getElementById("connectionStatus"),
       wordleInfoStatus: document.getElementById("wordleInfoStatus"),
       generateBoardButton: document.getElementById("generateBoardButton"),
@@ -1536,7 +1550,6 @@ After you finish tool use, respond with a short summary of what you did and why.
       boardChip: document.getElementById("boardChip"),
       aiBoardChip: document.getElementById("aiBoardChip"),
       boardGrid: document.getElementById("boardGrid"),
-      boardKnowledge: document.getElementById("boardKnowledge"),
       boardHelpText: document.getElementById("boardHelpText"),
       startAiButton: document.getElementById("startAiButton"),
       stopAiButton: document.getElementById("stopAiButton"),
@@ -1568,11 +1581,16 @@ After you finish tool use, respond with a short summary of what you did and why.
       liveTraceStatus: "No live reasoning yet.",
       liveTraceTurnStart: 0,
       liveTraceTurnBytes: 0,
+      liveTracePendingText: "",
+      liveTraceFlushTimer: null,
+      liveTracePendingScroll: false,
+      liveTraceClipped: false,
       logCount: 0,
       currentModelLabel: "Auto",
       boardNumber: 0,
       currentSecret: "",
       revealSecret: false,
+      gameMode: GAME_MODES.DEFAULT,
       game: createEmptyGame(),
       aiSummary: "The AI is standing by.",
       aiTurnCount: 0,
@@ -1598,6 +1616,14 @@ After you finish tool use, respond with a short summary of what you did and why.
         status: "playing",
         guesses: [],
       };
+    }
+
+    function normalizeGameMode(value) {
+      return value === GAME_MODES.SIMPLIFIED ? GAME_MODES.SIMPLIFIED : GAME_MODES.DEFAULT;
+    }
+
+    function readGameMode() {
+      return normalizeGameMode(refs.gameModeSelect.value);
     }
 
     function normalizeProvider(value) {
@@ -1798,6 +1824,7 @@ After you finish tool use, respond with a short summary of what you did and why.
         maxTokens: readMaxTokens(),
         temperature: readTemperature(),
         systemPrompt: refs.systemPromptInput.value.trim(),
+        gameMode: readGameMode(),
       };
     }
 
@@ -2474,6 +2501,7 @@ After you finish tool use, respond with a short summary of what you did and why.
         mode,
         maxTokens: config.maxTokens,
         temperature: config.temperature,
+        gameMode: config.gameMode,
         preferFreeModels: config.preferFreeModels,
         requestedModel: config.model || null,
         detectedModel,
@@ -2818,21 +2846,70 @@ After you finish tool use, respond with a short summary of what you did and why.
       }
     }
 
+    function stopLiveTraceFlushTimer() {
+      if (appState.liveTraceFlushTimer) {
+        clearTimeout(appState.liveTraceFlushTimer);
+        appState.liveTraceFlushTimer = null;
+      }
+    }
+
+    function clipLiveTraceTextIfNeeded() {
+      if (appState.liveTraceText.length <= LIVE_TRACE_MAX_CHARS) {
+        return;
+      }
+
+      const clipNotice = "[trace clipped for responsiveness]\n";
+      const keepLength = Math.max(0, LIVE_TRACE_MAX_CHARS - clipNotice.length);
+      appState.liveTraceText = clipNotice + appState.liveTraceText.slice(-keepLength);
+      appState.liveTraceTurnStart = Math.min(appState.liveTraceTurnStart, appState.liveTraceText.length);
+      appState.liveTraceClipped = true;
+    }
+
+    function flushLiveTrace(forceScroll = false) {
+      stopLiveTraceFlushTimer();
+
+      if (appState.liveTracePendingText) {
+        appState.liveTraceText += appState.liveTracePendingText;
+        appState.liveTracePendingText = "";
+        clipLiveTraceTextIfNeeded();
+      }
+
+      const shouldScroll = forceScroll || appState.liveTracePendingScroll;
+      appState.liveTracePendingScroll = false;
+      renderLiveTrace(shouldScroll);
+    }
+
+    function scheduleLiveTraceFlush(forceScroll = false) {
+      appState.liveTracePendingScroll = appState.liveTracePendingScroll || forceScroll;
+      if (appState.liveTraceFlushTimer) {
+        return;
+      }
+      appState.liveTraceFlushTimer = setTimeout(() => {
+        flushLiveTrace();
+      }, LIVE_TRACE_FLUSH_MS);
+    }
+
     function resetLiveTrace(status = "No live reasoning yet.") {
+      stopLiveTraceFlushTimer();
       appState.liveTraceText = "";
       appState.liveTraceStatus = status;
       appState.liveTraceTurnStart = 0;
       appState.liveTraceTurnBytes = 0;
+      appState.liveTracePendingText = "";
+      appState.liveTracePendingScroll = false;
+      appState.liveTraceClipped = false;
       renderLiveTrace(true);
     }
 
     function startLiveTraceTurn(turnNumber) {
+      flushLiveTrace();
       if (appState.liveTraceText) {
         appState.liveTraceText += "\n\n";
       }
       appState.liveTraceText += `AI turn ${turnNumber} · ${timeStamp()}\n`;
       appState.liveTraceTurnStart = appState.liveTraceText.length;
       appState.liveTraceTurnBytes = 0;
+      appState.liveTraceClipped = false;
       appState.liveTraceStatus = `Turn ${turnNumber}: running...`;
       renderLiveTrace(true);
     }
@@ -2841,13 +2918,13 @@ After you finish tool use, respond with a short summary of what you did and why.
       if (!text) {
         return;
       }
-      appState.liveTraceText += text;
+      appState.liveTracePendingText += text;
       appState.liveTraceTurnBytes += byteEncoder.encode(String(text)).length;
-      appState.liveTraceStatus = "Streaming live reasoning...";
-      renderLiveTrace();
+      scheduleLiveTraceFlush();
     }
 
     function finalizeLiveTraceTurn(status) {
+      flushLiveTrace();
       if (appState.liveTraceText.length === appState.liveTraceTurnStart) {
         appState.liveTraceText += "[no trace emitted]";
       }
@@ -3010,6 +3087,7 @@ After you finish tool use, respond with a short summary of what you did and why.
       saveCurrentConnectionProfile();
       localStorage.setItem(STORAGE_KEYS.maxTokens, refs.maxTokensInput.value);
       localStorage.setItem(STORAGE_KEYS.temperature, refs.temperatureInput.value);
+      localStorage.setItem(STORAGE_KEYS.gameMode, readGameMode());
       localStorage.setItem(STORAGE_KEYS.revealSecret, refs.revealSecretCheckbox.checked ? "true" : "false");
     }
 
@@ -3021,9 +3099,12 @@ After you finish tool use, respond with a short summary of what you did and why.
       const savedProvider = normalizeProvider(localStorage.getItem(STORAGE_KEYS.provider) || CONNECTION_PROVIDERS.LLAMA_CPP);
       const savedProfile = normalizeConnectionProfile(savedProvider, appState.connectionProfiles[savedProvider]);
       const inferredProvider = normalizeProvider(localStorage.getItem(STORAGE_KEYS.provider) || inferProviderFromEndpoint(savedProfile.endpoint));
+      const savedGameMode = normalizeGameMode(localStorage.getItem(STORAGE_KEYS.gameMode) || GAME_MODES.DEFAULT);
 
       refs.maxTokensInput.value = localStorage.getItem(STORAGE_KEYS.maxTokens) || "16000";
       refs.temperatureInput.value = localStorage.getItem(STORAGE_KEYS.temperature) ?? "0.2";
+      refs.gameModeSelect.value = savedGameMode;
+      appState.gameMode = savedGameMode;
       refs.revealSecretCheckbox.checked = localStorage.getItem(STORAGE_KEYS.revealSecret) === "true";
       appState.revealSecret = refs.revealSecretCheckbox.checked;
 
@@ -3127,6 +3208,75 @@ After you finish tool use, respond with a short summary of what you did and why.
       container.innerHTML = lines.map((line) => `<div>${line}</div>`).join("");
     }
 
+    function renderGameModeDetails() {
+      const mode = readGameMode();
+      appState.gameMode = mode;
+
+      if (mode === GAME_MODES.SIMPLIFIED) {
+        refs.gameModeNote.textContent = "Simplified mode sends the full board state in the system prompt and exposes only submit_guess.";
+        refs.toolList.innerHTML = `
+          <div class="tool-item">
+            <strong>\`submit_guess\`</strong>
+            <span>Submit one lowercase five-letter guess. The board state is provided directly in the system prompt each round.</span>
+          </div>
+        `;
+        return;
+      }
+
+      refs.gameModeNote.textContent = "Default mode exposes board inspection plus guess submission tools.";
+      refs.toolList.innerHTML = `
+        <div class="tool-item">
+          <strong>\`get_board_state\`</strong>
+          <span>Returns the current board state, prior feedback, remaining guesses, and used-letter knowledge.</span>
+        </div>
+        <div class="tool-item">
+          <strong>\`submit_guess\`</strong>
+          <span>Validates and applies one guess on the board, then returns the updated board state.</span>
+        </div>
+      `;
+    }
+
+    function formatBoardRowsForPrompt(game) {
+      const lines = [];
+      for (let rowIndex = 0; rowIndex < MAX_GUESSES; rowIndex += 1) {
+        const record = game.guesses[rowIndex];
+        if (!record) {
+          lines.push(`- Row ${rowIndex + 1}: empty`);
+          continue;
+        }
+        lines.push(`- Row ${rowIndex + 1}: ${record.guess.toUpperCase()} -> ${record.feedback.join(", ")}`);
+      }
+      return lines.join("\n");
+    }
+
+    function buildSimplifiedSystemPrompt(basePrompt) {
+      const snapshot = getBoardSnapshot();
+      const knowledge = snapshot.used_letters;
+
+      return [
+        basePrompt,
+        "",
+        "Current board state:",
+        `- Board number: ${snapshot.board_number}`,
+        `- Status: ${snapshot.status}`,
+        `- Guesses used: ${snapshot.guesses_used}`,
+        `- Guesses remaining: ${snapshot.guesses_remaining}`,
+        "",
+        "Board rows:",
+        formatBoardRowsForPrompt(appState.game),
+        "",
+        "Used letters:",
+        `- Correct: ${knowledge.correct.length ? knowledge.correct.join(", ") : "None"}`,
+        `- Present: ${knowledge.present.length ? knowledge.present.join(", ") : "None"}`,
+        `- Absent: ${knowledge.absent.length ? knowledge.absent.join(", ") : "None"}`,
+        "",
+        "Available tool:",
+        "- submit_guess: submit one lowercase five-letter guess.",
+        "",
+        "Use submit_guess to make exactly one strategic guess for this round. If you fail to use the tool repeatedly, the board will be forfeited.",
+      ].join("\n");
+    }
+
     function renderGame() {
       refs.boardStatusValue.textContent = appState.currentSecret ? `Board ${appState.boardNumber}` : "No board";
       refs.aiStatusValue.textContent = appState.aiRunning ? "Running" : "Ready";
@@ -3141,7 +3291,6 @@ After you finish tool use, respond with a short summary of what you did and why.
       refs.aiBoardChip.className = `board-chip${appState.aiRunning ? " pending" : ""}`;
 
       renderBoardGrid(refs.boardGrid, appState.game);
-      renderKnowledge(refs.boardKnowledge, appState.game);
 
       refs.startAiButton.disabled = !canPlay() || appState.aiRunning;
       refs.stopAiButton.disabled = !appState.aiRunning;
@@ -3157,8 +3306,9 @@ After you finish tool use, respond with a short summary of what you did and why.
           ? "The AI solved the board."
           : appState.game.status === "lost"
             ? "The AI used all six guesses."
-            : "Press Start AI to request one move. If the board is still active, press Start AI again.";
+            : "The AI is working through the current board.";
 
+      renderGameModeDetails();
       setAiActivity(appState.aiActivityText, appState.aiActivityKind);
       renderActionLog();
 
@@ -3237,10 +3387,6 @@ After you finish tool use, respond with a short summary of what you did and why.
       if (guess.length !== 5) {
         throw new Error("Guesses must be exactly five letters.");
       }
-      if (!WORD_SET.has(guess)) {
-        throw new Error("Guess is not in the built-in word bank.");
-      }
-
       const feedback = evaluateGuess(appState.currentSecret, guess);
       game.guesses.push({ guess, feedback });
 
@@ -3311,7 +3457,30 @@ After you finish tool use, respond with a short summary of what you did and why.
       return "Board still active.";
     }
 
-    function buildWordleToolDefinitions() {
+    function buildWordleToolDefinitions(mode = readGameMode()) {
+      const submitGuessTool = {
+        type: "function",
+        function: {
+          name: "submit_guess",
+          description: "Submit one lowercase five-letter guess on the board. Use this at most once per turn.",
+          parameters: {
+            type: "object",
+            properties: {
+              guess: {
+                type: "string",
+                description: "Lowercase five-letter guess.",
+              },
+            },
+            required: ["guess"],
+            additionalProperties: false,
+          },
+        },
+      };
+
+      if (mode === GAME_MODES.SIMPLIFIED) {
+        return [submitGuessTool];
+      }
+
       return [
         {
           type: "function",
@@ -3325,34 +3494,42 @@ After you finish tool use, respond with a short summary of what you did and why.
             },
           },
         },
-        {
-          type: "function",
-          function: {
-            name: "submit_guess",
-            description: "Submit one lowercase five-letter guess on the board. Use this at most once per turn.",
-            parameters: {
-              type: "object",
-              properties: {
-                guess: {
-                  type: "string",
-                  description: "Lowercase five-letter word from the built-in bank.",
-                },
-              },
-              required: ["guess"],
-              additionalProperties: false,
-            },
-          },
-        },
+        submitGuessTool,
       ];
     }
 
-    function buildAiTurnPrompt() {
+    function buildAiTurnPrompt(mode = readGameMode()) {
+      if (mode === GAME_MODES.SIMPLIFIED) {
+        return [
+          `Play Agent VS Wordle board ${appState.boardNumber}.`,
+          "The board state is already included in the system prompt.",
+          "Use submit_guess to make exactly one strategic guess.",
+          `If you fail to use the tool ${SIMPLIFIED_NO_TOOL_CALL_LIMIT} times in a row, the board will be forfeited.`,
+        ].join(" ");
+      }
+
       return [
-        `Play AI VS Wordle board ${appState.boardNumber}.`,
+        `Play Agent VS Wordle board ${appState.boardNumber}.`,
         "You are the AI playing Wordle on this board.",
         "Use tools to inspect the board and choose one guess for this turn.",
         "Use get_board_state when needed, submit at most one guess with submit_guess, then finish with a short summary.",
       ].join(" ");
+    }
+
+    function forfeitBoard(reason) {
+      if (!appState.currentSecret || appState.game.status !== "playing") {
+        return;
+      }
+
+      appState.game.status = "lost";
+      appendActionLog(`AI: ${reason}`, "warn");
+      appendLog("warn", "Board Forfeited", {
+        boardNumber: appState.boardNumber,
+        guessesUsed: appState.game.guesses.length,
+        reason,
+      });
+      renderGame();
+      setGameStatus(`${reason}${appState.revealSecret ? ` Secret: ${appState.currentSecret.toUpperCase()}.` : ""}`, "warn");
     }
 
     function appendToolTraceLine(label, payload) {
@@ -3416,22 +3593,39 @@ After you finish tool use, respond with a short summary of what you did and why.
     }
 
     async function runAiToolLoop(strategy, signal) {
+      const mode = normalizeGameMode(strategy.gameMode);
+      const isSimplified = mode === GAME_MODES.SIMPLIFIED;
       const toolContext = { submittedGuess: false };
-      const tools = buildWordleToolDefinitions();
-      const turnPrompt = buildAiTurnPrompt();
-      const messages = [];
+      const tools = buildWordleToolDefinitions(mode);
+      const persistentMessages = [];
+      let noToolCallRounds = 0;
 
-      if (strategy.systemPrompt) {
-        messages.push({
-          role: "system",
-          content: strategy.systemPrompt,
+      if (!isSimplified) {
+        const turnPrompt = buildAiTurnPrompt(mode);
+        if (strategy.systemPrompt) {
+          persistentMessages.push({
+            role: "system",
+            content: strategy.systemPrompt,
+          });
+        }
+
+        persistentMessages.push({
+          role: "user",
+          content: turnPrompt,
+        });
+
+        appendLog("info", "AI Turn Request", {
+          boardNumber: appState.boardNumber,
+          mode,
+          model: strategy.resolvedModel || null,
+          systemPrompt: strategy.systemPrompt || null,
+          turnPrompt,
+          tools: tools.map((entry) => ({
+            name: entry.function.name,
+            description: entry.function.description,
+          })),
         });
       }
-
-      messages.push({
-        role: "user",
-        content: turnPrompt,
-      });
 
       let requestId = "";
       let finalText = "";
@@ -3442,20 +3636,37 @@ After you finish tool use, respond with a short summary of what you did and why.
       let streamedReasoningStarted = false;
       let streamedOutputStarted = false;
       const streamedToolCalls = new Map();
-
-      appendLog("info", "AI Turn Request", {
-        boardNumber: appState.boardNumber,
-        model: strategy.resolvedModel || null,
-        systemPrompt: strategy.systemPrompt || null,
-        turnPrompt,
-        tools: tools.map((entry) => ({
-          name: entry.function.name,
-          description: entry.function.description,
-        })),
-      });
+      let forfeited = false;
+      let forfeitReason = "";
 
       while (steps < TOOL_MAX_STEPS) {
         steps += 1;
+        const systemPrompt = isSimplified
+          ? buildSimplifiedSystemPrompt(strategy.systemPrompt)
+          : strategy.systemPrompt;
+        const turnPrompt = buildAiTurnPrompt(mode);
+        const messages = isSimplified
+          ? [
+            ...(systemPrompt ? [{ role: "system", content: systemPrompt }] : []),
+            { role: "user", content: turnPrompt },
+          ]
+          : persistentMessages;
+
+        if (isSimplified) {
+          appendLog("info", "AI Turn Request", {
+            boardNumber: appState.boardNumber,
+            mode,
+            round: steps,
+            model: strategy.resolvedModel || null,
+            systemPrompt: systemPrompt || null,
+            turnPrompt,
+            tools: tools.map((entry) => ({
+              name: entry.function.name,
+              description: entry.function.description,
+            })),
+          });
+        }
+
         startThinkingAction();
         setAiActivity(`Awaiting model response for step ${steps}...`, "busy");
         appState.liveTraceStatus = `Awaiting model response for step ${steps}...`;
@@ -3478,7 +3689,9 @@ After you finish tool use, respond with a short summary of what you did and why.
             packetCount += 1;
             setAiActivity(`Receiving model stream... ${packetCount} packet${packetCount === 1 ? "" : "s"} received.`, "busy");
             appState.liveTraceStatus = `Receiving model stream... ${packetCount} packet${packetCount === 1 ? "" : "s"} received.`;
-            renderLiveTrace();
+            if (!appState.liveTracePendingText && (packetCount === 1 || packetCount % 25 === 0)) {
+              scheduleLiveTraceFlush();
+            }
           },
           onReasoningDelta(reasoningDelta) {
             if (!reasoningDelta) {
@@ -3554,21 +3767,41 @@ After you finish tool use, respond with a short summary of what you did and why.
           appState.liveTraceStatus = "Model returned no tool calls.";
           renderLiveTrace();
           appendToolTraceLine("[status]", "Model returned no tool calls.");
-          appendActionLog("AI: Returned no tool calls.", "warn");
+          noToolCallRounds += 1;
+          appendActionLog(`AI: Returned no tool calls.${isSimplified ? ` (${noToolCallRounds}/${SIMPLIFIED_NO_TOOL_CALL_LIMIT})` : ""}`, "warn");
           finalText = stripThinkTags(assistantText) || assistantText || "[no assistant summary returned]";
+
+          if (isSimplified && canPlay()) {
+            if (noToolCallRounds >= SIMPLIFIED_NO_TOOL_CALL_LIMIT) {
+              forfeitReason = `AI gave up after ${SIMPLIFIED_NO_TOOL_CALL_LIMIT} rounds without a tool call.`;
+              forfeited = true;
+              forfeitBoard(forfeitReason);
+              break;
+            }
+
+            appendToolTraceLine(
+              "[status]",
+              `No tool call returned. Retrying with a fresh simplified prompt (${noToolCallRounds}/${SIMPLIFIED_NO_TOOL_CALL_LIMIT}).`
+            );
+            continue;
+          }
+
           break;
         }
 
+        noToolCallRounds = 0;
         toolCallCount += toolCalls.length;
         setAiActivity(`Running ${toolCalls.length} tool call${toolCalls.length === 1 ? "" : "s"}...`, "busy");
         appState.liveTraceStatus = `Running ${toolCalls.length} tool call${toolCalls.length === 1 ? "" : "s"}...`;
         renderLiveTrace();
 
-        messages.push({
-          role: "assistant",
-          content: assistantMessage.content || assistantText || "",
-          tool_calls: toolCalls,
-        });
+        if (!isSimplified) {
+          messages.push({
+            role: "assistant",
+            content: assistantMessage.content || assistantText || "",
+            tool_calls: toolCalls,
+          });
+        }
 
         for (const toolCall of toolCalls) {
           const functionName = toolCall.function?.name || "";
@@ -3599,12 +3832,19 @@ After you finish tool use, respond with a short summary of what you did and why.
             result: toolOutput,
           });
 
-          messages.push({
-            role: "tool",
-            tool_call_id: toolCall.id,
-            name: functionName,
-            content: JSON.stringify(toolOutput),
-          });
+          if (!isSimplified) {
+            messages.push({
+              role: "tool",
+              tool_call_id: toolCall.id,
+              name: functionName,
+              content: JSON.stringify(toolOutput),
+            });
+          }
+        }
+
+        if (isSimplified) {
+          finalText = stripThinkTags(assistantText) || assistantText || (toolContext.submittedGuess ? "The AI submitted a guess." : "");
+          break;
         }
       }
 
@@ -3620,6 +3860,8 @@ After you finish tool use, respond with a short summary of what you did and why.
         toolCallCount,
         packetCount,
         steps,
+        forfeited,
+        forfeitReason,
       };
     }
 
@@ -3659,7 +3901,11 @@ After you finish tool use, respond with a short summary of what you did and why.
       renderGame();
 
       startLiveTraceTurn(appState.aiTurnCount);
-      appendLiveTrace("Planning move with Wordle tools...\n\n");
+      appendLiveTrace(
+        appState.gameMode === GAME_MODES.SIMPLIFIED
+          ? "Planning move with the simplified prompt and submit_guess...\n\n"
+          : "Planning move with Wordle tools...\n\n"
+      );
       appendToolTraceLine("[status]", "Connecting to the model.");
       setConnectionStatus("Preparing AI request...", "neutral");
 
@@ -3694,7 +3940,9 @@ After you finish tool use, respond with a short summary of what you did and why.
         appState.aiSummary = result.finalText || (result.submittedGuess ? "The AI submitted a guess." : "The AI did not submit a guess.");
         renderGame();
         finalizeLiveTraceTurn(
-          result.submittedGuess
+          result.forfeited
+            ? "Turn ended with a forfeit."
+            : result.submittedGuess
             ? "Turn completed."
             : "Turn completed without a submitted guess."
         );
@@ -3708,6 +3956,8 @@ After you finish tool use, respond with a short summary of what you did and why.
           model: appState.currentModelLabel,
           packetCount: result.packetCount || 0,
           submittedGuess: result.submittedGuess,
+          forfeited: result.forfeited,
+          forfeitReason: result.forfeitReason || null,
           toolCallCount: result.toolCallCount,
           steps: result.steps,
           summary: result.finalText,
@@ -3715,6 +3965,9 @@ After you finish tool use, respond with a short summary of what you did and why.
 
         if (result.submittedGuess) {
           setAiActivity("Turn completed.", "neutral");
+        } else if (result.forfeited) {
+          setAiActivity(result.forfeitReason || "The AI forfeited the board.", "warn");
+          appState.aiSummary = result.forfeitReason || "The AI forfeited the board.";
         } else if (appState.game.status === "playing") {
           setAiActivity("Model returned no tool calls. Press Start AI to try again.", "warn");
           setGameStatus("The AI finished without submitting a guess. Press Start AI again to retry.", "warn");
@@ -4071,6 +4324,11 @@ After you finish tool use, respond with a short summary of what you did and why.
     refs.maxTokensInput.addEventListener("input", saveSettings);
     refs.temperatureInput.addEventListener("input", saveSettings);
     refs.systemPromptInput.addEventListener("input", saveSettings);
+    refs.gameModeSelect.addEventListener("change", () => {
+      appState.gameMode = readGameMode();
+      saveSettings();
+      renderGame();
+    });
     refs.revealSecretCheckbox.addEventListener("change", () => {
       appState.revealSecret = refs.revealSecretCheckbox.checked;
       saveSettings();
