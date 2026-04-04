@@ -1275,9 +1275,8 @@ How to play:
 - Submit at most one guess during a turn.
 - Prefer strong information-rich guesses early, then narrow your options from the revealed clues.
 - If the board is already finished, do not submit another guess.
-- Use only the tools available in the current game mode.
-
-After you finish tool use, respond with a short summary of what you did and why.</textarea>
+- Tool use is required. Use only the tools available in the current game mode.
+</textarea>
                     <div class="field-note">This prompt is used as the base instruction text. Simplified mode adds the live board state directly into the system prompt for each retry.</div>
                   </div>
                   <div class="field wide">
@@ -2133,10 +2132,13 @@ After you finish tool use, respond with a short summary of what you did and why.
 
     async function sendStreamingRequest(url, payload, signal, onEvent) {
       const { apiKey } = getConnectionConfig();
+      const requestPayload = { ...payload, stream: true };
+      const requestBody = JSON.stringify(requestPayload);
+      onEvent?.({ event: "request_body", data: requestPayload, raw: requestBody });
       const response = await fetch(url, {
         method: "POST",
         headers: buildAuthHeaders(apiKey),
-        body: JSON.stringify({ ...payload, stream: true }),
+        body: requestBody,
         signal,
       });
       const requestId = response.headers.get("x-request-id") || "";
@@ -2195,6 +2197,10 @@ After you finish tool use, respond with a short summary of what you did and why.
       const toolCalls = [];
 
       const response = await sendStreamingRequest(targets.chatCompletionsUrl, payload, signal, ({ event, data, raw, parseError }) => {
+        if (event === "request_body") {
+          handlers.onRequestBody?.(raw, data);
+          return;
+        }
         if (data === "[DONE]") {
           handlers.onPacket?.({ event, data: "[DONE]" });
           return;
@@ -3503,7 +3509,7 @@ After you finish tool use, respond with a short summary of what you did and why.
         return [
           `Play Agent VS Wordle board ${appState.boardNumber}.`,
           "The board state is already included in the system prompt.",
-          "Use submit_guess to make exactly one strategic guess.",
+          "Tool use is required. Use submit_guess to make exactly one strategic guess.",
           `If you fail to use the tool ${SIMPLIFIED_NO_TOOL_CALL_LIMIT} times in a row, the board will be forfeited.`,
         ].join(" ");
       }
@@ -3511,8 +3517,9 @@ After you finish tool use, respond with a short summary of what you did and why.
       return [
         `Play Agent VS Wordle board ${appState.boardNumber}.`,
         "You are the AI playing Wordle on this board.",
+        "Tool use is required.",
         "Use tools to inspect the board and choose one guess for this turn.",
-        "Use get_board_state when needed, submit at most one guess with submit_guess, then finish with a short summary.",
+        "Use get_board_state when needed, submit at most one guess with submit_guess, and do not finish the turn without the required tool use.",
       ].join(" ");
     }
 
@@ -3575,13 +3582,6 @@ After you finish tool use, respond with a short summary of what you did and why.
       }
 
       if (name === "submit_guess") {
-        if (toolContext.submittedGuess) {
-          return {
-            ok: false,
-            error: "submit_guess has already been used this turn. End the turn with a short summary instead.",
-            board: getBoardSnapshot(),
-          };
-        }
         toolContext.submittedGuess = true;
         return submitGuessToGame(args.guess, "AI");
       }
@@ -3633,58 +3633,15 @@ After you finish tool use, respond with a short summary of what you did and why.
       let steps = 0;
       let toolCallCount = 0;
       let packetCount = 0;
-      let streamedReasoningStarted = false;
-      let streamedOutputStarted = false;
-      const streamedToolCalls = new Map();
       let forfeited = false;
       let forfeitReason = "";
 
-      while (steps < TOOL_MAX_STEPS) {
-        steps += 1;
-        const systemPrompt = isSimplified
-          ? buildSimplifiedSystemPrompt(strategy.systemPrompt)
-          : strategy.systemPrompt;
-        const turnPrompt = buildAiTurnPrompt(mode);
-        const messages = isSimplified
-          ? [
-            ...(systemPrompt ? [{ role: "system", content: systemPrompt }] : []),
-            { role: "user", content: turnPrompt },
-          ]
-          : persistentMessages;
+      function createStreamingHandlers() {
+        let streamedReasoningStarted = false;
+        let streamedOutputStarted = false;
+        const streamedToolCalls = new Map();
 
-        if (isSimplified) {
-          appendLog("info", "AI Turn Request", {
-            boardNumber: appState.boardNumber,
-            mode,
-            round: steps,
-            model: strategy.resolvedModel || null,
-            systemPrompt: systemPrompt || null,
-            turnPrompt,
-            tools: tools.map((entry) => ({
-              name: entry.function.name,
-              description: entry.function.description,
-            })),
-          });
-        }
-
-        startThinkingAction();
-        setAiActivity(`Awaiting model response for step ${steps}...`, "busy");
-        appState.liveTraceStatus = `Awaiting model response for step ${steps}...`;
-        renderLiveTrace();
-        appendToolTraceLine("[status]", `Awaiting model response for step ${steps}.`);
-
-        const payload = {
-          ...(strategy.sendModel ? { model: strategy.resolvedModel } : {}),
-          messages,
-          tools,
-          tool_choice: "auto",
-          parallel_tool_calls: false,
-          max_tokens: strategy.maxTokens,
-          ...withOptionalTemperature(strategy.temperature),
-          ...getChatRequestControls(strategy),
-        };
-
-        const response = await sendChatCompletionsStreamingRequest(payload, signal, {
+        return {
           onPacket(packet) {
             packetCount += 1;
             setAiActivity(`Receiving model stream... ${packetCount} packet${packetCount === 1 ? "" : "s"} received.`, "busy");
@@ -3740,17 +3697,90 @@ After you finish tool use, respond with a short summary of what you did and why.
             }
             streamedToolCalls.set(index, streamState);
           },
+        };
+      }
+
+      async function requestModelStep(payload, logTitle = "LLM Request Payload") {
+        const response = await sendChatCompletionsStreamingRequest(payload, signal, {
+          ...createStreamingHandlers(),
+          onRequestBody(requestBody) {
+            appendLog("info", logTitle, requestBody);
+          },
         });
         requestId = response.requestId || requestId;
-        finishThinkingAction();
         if (response.streamed === false) {
           appendToolTraceLine("[status]", "Server returned a non-streaming response.");
           appendActionLog("AI: The server returned a non-streaming response.", "warn");
         }
+
         const assistantMessage = response.data?.choices?.[0]?.message || {};
         const assistantText = extractChatMessageText(response.data);
         const reasoningText = extractChatReasoningText(response.data);
         const toolCalls = Array.isArray(assistantMessage.tool_calls) ? assistantMessage.tool_calls : [];
+        const finishReason = response.data?.choices?.[0]?.finish_reason || "";
+
+        return {
+          assistantMessage,
+          assistantText,
+          reasoningText,
+          toolCalls,
+          finishReason,
+        };
+      }
+
+      while (steps < TOOL_MAX_STEPS) {
+        steps += 1;
+        const systemPrompt = isSimplified
+          ? buildSimplifiedSystemPrompt(strategy.systemPrompt)
+          : strategy.systemPrompt;
+        const turnPrompt = buildAiTurnPrompt(mode);
+        const messages = isSimplified
+          ? [
+            ...(systemPrompt ? [{ role: "system", content: systemPrompt }] : []),
+            { role: "user", content: turnPrompt },
+          ]
+          : persistentMessages;
+
+        if (isSimplified) {
+          appendLog("info", "AI Turn Request", {
+            boardNumber: appState.boardNumber,
+            mode,
+            round: steps,
+            model: strategy.resolvedModel || null,
+            systemPrompt: systemPrompt || null,
+            turnPrompt,
+            tools: tools.map((entry) => ({
+              name: entry.function.name,
+              description: entry.function.description,
+            })),
+          });
+        }
+
+        startThinkingAction();
+        setAiActivity(`Awaiting model response for step ${steps}...`, "busy");
+        appState.liveTraceStatus = `Awaiting model response for step ${steps}...`;
+        renderLiveTrace();
+        appendToolTraceLine("[status]", `Awaiting model response for step ${steps}.`);
+
+        const payload = {
+          ...(strategy.sendModel ? { model: strategy.resolvedModel } : {}),
+          messages,
+          tools,
+          tool_choice: "auto",
+          parallel_tool_calls: false,
+          max_tokens: strategy.maxTokens,
+          ...withOptionalTemperature(strategy.temperature),
+          ...getChatRequestControls(strategy),
+        };
+
+        let {
+          assistantMessage,
+          assistantText,
+          reasoningText,
+          toolCalls,
+          finishReason,
+        } = await requestModelStep(payload, "LLM Request Payload");
+        finishThinkingAction();
 
         if (reasoningText) {
           appendToolTraceLine("[assistant reasoning]", reasoningText);
@@ -3764,9 +3794,16 @@ After you finish tool use, respond with a short summary of what you did and why.
         }
 
         if (toolCalls.length === 0) {
-          appState.liveTraceStatus = "Model returned no tool calls.";
+          appState.liveTraceStatus = finishReason === "length"
+            ? "Model hit max tokens without a tool call."
+            : "Model returned no tool calls.";
           renderLiveTrace();
-          appendToolTraceLine("[status]", "Model returned no tool calls.");
+          appendToolTraceLine(
+            "[status]",
+            finishReason === "length"
+              ? "Model hit max tokens without a tool call."
+              : "Model returned no tool calls."
+          );
           noToolCallRounds += 1;
           appendActionLog(`AI: Returned no tool calls.${isSimplified ? ` (${noToolCallRounds}/${SIMPLIFIED_NO_TOOL_CALL_LIMIT})` : ""}`, "warn");
           finalText = stripThinkTags(assistantText) || assistantText || "[no assistant summary returned]";
@@ -3804,6 +3841,9 @@ After you finish tool use, respond with a short summary of what you did and why.
         }
 
         for (const toolCall of toolCalls) {
+          if (toolContext.submittedGuess) {
+            break;
+          }
           const functionName = toolCall.function?.name || "";
           const functionArguments = toolCall.function?.arguments || "{}";
           let toolOutput;
@@ -3840,6 +3880,15 @@ After you finish tool use, respond with a short summary of what you did and why.
               content: JSON.stringify(toolOutput),
             });
           }
+
+          if (toolContext.submittedGuess && toolOutput.ok) {
+            finalText = stripThinkTags(assistantText) || assistantText || "";
+            break;
+          }
+        }
+
+        if (toolContext.submittedGuess) {
+          break;
         }
 
         if (isSimplified) {
@@ -3894,19 +3943,8 @@ After you finish tool use, respond with a short summary of what you did and why.
       appState.aiRunning = true;
       appState.llmStopReason = "";
       appState.llmAbortController = new AbortController();
-      appState.aiTurnCount += 1;
-      appState.aiSummary = "Waiting for the model to respond...";
-      appendActionLog("AI: Starting a new turn.", "info");
       setAiActivity("Connecting to the model...", "busy");
       renderGame();
-
-      startLiveTraceTurn(appState.aiTurnCount);
-      appendLiveTrace(
-        appState.gameMode === GAME_MODES.SIMPLIFIED
-          ? "Planning move with the simplified prompt and submit_guess...\n\n"
-          : "Planning move with Wordle tools...\n\n"
-      );
-      appendToolTraceLine("[status]", "Connecting to the model.");
       setConnectionStatus("Preparing AI request...", "neutral");
 
       try {
@@ -3927,53 +3965,77 @@ After you finish tool use, respond with a short summary of what you did and why.
           "neutral"
         );
 
-        const result = await runAiToolLoop(aiStrategy, appState.llmAbortController.signal);
+        while (canPlay() && !appState.llmAbortController.signal.aborted) {
+          appState.aiTurnCount += 1;
+          appState.aiSummary = "Waiting for the model to respond...";
+          renderGame();
 
-        if (result.finalReasoning && !appState.liveTraceText.includes(result.finalReasoning)) {
-          appendToolTraceLine("[assistant reasoning]", result.finalReasoning);
-        }
+          startLiveTraceTurn(appState.aiTurnCount);
+          appendLiveTrace(
+            appState.gameMode === GAME_MODES.SIMPLIFIED
+              ? "Planning move with the simplified prompt and submit_guess...\n\n"
+              : "Planning move with Wordle tools...\n\n"
+          );
+          appendToolTraceLine("[status]", "Connecting to the model.");
 
-        if (result.finalText && !appState.liveTraceText.includes(result.finalText)) {
-          appendToolTraceLine("[assistant summary]", result.finalText);
-        }
+          const result = await runAiToolLoop(aiStrategy, appState.llmAbortController.signal);
 
-        appState.aiSummary = result.finalText || (result.submittedGuess ? "The AI submitted a guess." : "The AI did not submit a guess.");
-        renderGame();
-        finalizeLiveTraceTurn(
-          result.forfeited
-            ? "Turn ended with a forfeit."
-            : result.submittedGuess
-            ? "Turn completed."
-            : "Turn completed without a submitted guess."
-        );
-        setConnectionStatus(
-          `AI turn completed${result.requestId ? ` (request id: ${escapeHtml(result.requestId)})` : ""}.`,
-          result.submittedGuess ? "success" : "warn"
-        );
-        appendLog(result.submittedGuess ? "success" : "warn", "AI Turn Completed", {
-          boardNumber: appState.boardNumber,
-          requestId: result.requestId || null,
-          model: appState.currentModelLabel,
-          packetCount: result.packetCount || 0,
-          submittedGuess: result.submittedGuess,
-          forfeited: result.forfeited,
-          forfeitReason: result.forfeitReason || null,
-          toolCallCount: result.toolCallCount,
-          steps: result.steps,
-          summary: result.finalText,
-        });
+          if (result.finalReasoning && !appState.liveTraceText.includes(result.finalReasoning)) {
+            appendToolTraceLine("[assistant reasoning]", result.finalReasoning);
+          }
 
-        if (result.submittedGuess) {
-          setAiActivity("Turn completed.", "neutral");
-        } else if (result.forfeited) {
-          setAiActivity(result.forfeitReason || "The AI forfeited the board.", "warn");
-          appState.aiSummary = result.forfeitReason || "The AI forfeited the board.";
-        } else if (appState.game.status === "playing") {
-          setAiActivity("Model returned no tool calls. Press Start AI to try again.", "warn");
-          setGameStatus("The AI finished without submitting a guess. Press Start AI again to retry.", "warn");
-          appState.aiSummary = result.finalText || "The model returned no tool calls and the board is still active.";
-        } else {
-          setAiActivity("Turn completed.", "neutral");
+          if (result.finalText && !appState.liveTraceText.includes(result.finalText)) {
+            appendToolTraceLine("[assistant summary]", result.finalText);
+          }
+
+          appState.aiSummary = result.finalText || (result.submittedGuess ? "The AI submitted a guess." : "The AI did not submit a guess.");
+          renderGame();
+          finalizeLiveTraceTurn(
+            result.forfeited
+              ? "Turn ended with a forfeit."
+              : result.submittedGuess
+                ? "Turn completed."
+                : "Turn completed without a submitted guess."
+          );
+          setConnectionStatus(
+            `AI turn completed${result.requestId ? ` (request id: ${escapeHtml(result.requestId)})` : ""}.`,
+            result.submittedGuess ? "success" : "warn"
+          );
+          appendLog(result.submittedGuess ? "success" : "warn", "AI Turn Completed", {
+            boardNumber: appState.boardNumber,
+            requestId: result.requestId || null,
+            model: appState.currentModelLabel,
+            packetCount: result.packetCount || 0,
+            submittedGuess: result.submittedGuess,
+            forfeited: result.forfeited,
+            forfeitReason: result.forfeitReason || null,
+            toolCallCount: result.toolCallCount,
+            steps: result.steps,
+            summary: result.finalText,
+          });
+
+          if (result.forfeited) {
+            setAiActivity(result.forfeitReason || "The AI forfeited the board.", "warn");
+            appState.aiSummary = result.forfeitReason || "The AI forfeited the board.";
+            break;
+          }
+
+          if (result.submittedGuess && canPlay()) {
+            setAiActivity("Board still active. Continuing automatically...", "busy");
+            continue;
+          }
+
+          if (result.submittedGuess) {
+            setAiActivity("Run completed.", "neutral");
+          } else if (appState.game.status === "playing") {
+            setAiActivity("Model returned no tool calls.", "warn");
+            setGameStatus("The AI finished without submitting a guess and stopped.", "warn");
+            appState.aiSummary = result.finalText || "The model returned no tool calls and the board is still active.";
+          } else {
+            setAiActivity("Run completed.", "neutral");
+          }
+
+          break;
         }
       } catch (error) {
         const isAbort = error.name === "AbortError";
