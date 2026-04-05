@@ -55,9 +55,9 @@
       height: 280px;
       border-radius: 999px;
       pointer-events: none;
-      filter: blur(32px);
       opacity: 0.28;
       z-index: 0;
+      display: none;
     }
 
     body::before {
@@ -95,7 +95,6 @@
       border: 1px solid var(--panel-border);
       border-radius: 24px;
       box-shadow: var(--shadow);
-      backdrop-filter: blur(14px);
       animation: panel-rise 0.55s ease both;
     }
 
@@ -172,6 +171,12 @@
       align-items: stretch;
     }
 
+    .workspace-stack {
+      display: grid;
+      gap: 18px;
+      min-width: 0;
+    }
+
     .panel-head {
       display: flex;
       justify-content: space-between;
@@ -205,6 +210,7 @@
     }
 
     .wordle-side-panel {
+      grid-row: 1 / span 2;
       width: 78px;
       height: 100%;
       transition: width 220ms ease;
@@ -1047,6 +1053,10 @@
         grid-template-columns: 1fr;
       }
 
+      .workspace-stack {
+        min-width: auto;
+      }
+
       .hero-lockup {
         width: min(100%, 620px);
       }
@@ -1054,6 +1064,10 @@
       .wordle-side-panel,
       .wordle-side-panel[open] {
         width: auto;
+      }
+
+      .wordle-side-panel {
+        grid-row: auto;
       }
 
       .wordle-side-panel:not([open]) > summary {
@@ -1304,90 +1318,92 @@ How to play:
           </div>
         </details>
 
-        <section class="panel game-panel">
-          <div class="panel-head">
-            <div>
-              <h2>Agent VS Wordle</h2>
-              <p>Generate one Wordle board and let the AI solve it using tool calls.</p>
-            </div>
-            <div class="button-row">
-              <button id="generateBoardButton" class="btn-primary" type="button">Generate Board</button>
-              <button id="resetBoardButton" class="btn-secondary" type="button">Reset Board</button>
-            </div>
-          </div>
-          <div class="panel-body">
-            <div class="hud">
-              <div class="stat">
-                <span>Board</span>
-                <strong id="boardStatusValue">No board</strong>
+        <div class="workspace-stack">
+          <section class="panel game-panel">
+            <div class="panel-head">
+              <div>
+                <h2>Agent VS Wordle</h2>
+                <p>Generate one Wordle board and let the AI solve it using tool calls.</p>
               </div>
-              <div class="stat">
-                <span>AI</span>
-                <strong id="aiStatusValue">Waiting</strong>
-              </div>
-              <div class="stat">
-                <span>Guesses</span>
-                <strong id="guessCountValue">0 / 6</strong>
-              </div>
-              <div class="stat">
-                <span>Status</span>
-                <strong id="boardStateValue">Waiting</strong>
+              <div class="button-row">
+                <button id="generateBoardButton" class="btn-primary" type="button">Generate Board</button>
+                <button id="resetBoardButton" class="btn-secondary" type="button">Reset Board</button>
               </div>
             </div>
-            <div class="status-line" id="gameStatus">
-              <strong>Board:</strong> No active board. Generate one to begin.
-            </div>
-            <div class="arena">
-              <section class="board-card">
-                <header>
-                  <div>
-                    <h3>Board</h3>
-                    <p>This is the live Wordle board the AI is solving through tool calls.</p>
-                  </div>
-                  <span class="board-chip" id="boardChip">Idle</span>
-                </header>
-                <div class="board-grid" id="boardGrid" aria-label="Wordle board"></div>
-                <div class="board-controls">
-                  <div class="mini-note" id="boardHelpText">The AI will inspect this board and submit guesses until it solves the puzzle or runs out of turns.</div>
+            <div class="panel-body">
+              <div class="hud">
+                <div class="stat">
+                  <span>Board</span>
+                  <strong id="boardStatusValue">No board</strong>
                 </div>
-              </section>
+                <div class="stat">
+                  <span>AI</span>
+                  <strong id="aiStatusValue">Waiting</strong>
+                </div>
+                <div class="stat">
+                  <span>Guesses</span>
+                  <strong id="guessCountValue">0 / 6</strong>
+                </div>
+                <div class="stat">
+                  <span>Status</span>
+                  <strong id="boardStateValue">Waiting</strong>
+                </div>
+              </div>
+              <div class="status-line" id="gameStatus">
+                <strong>Board:</strong> No active board. Generate one to begin.
+              </div>
+              <div class="arena">
+                <section class="board-card">
+                  <header>
+                    <div>
+                      <h3>Board</h3>
+                      <p>This is the live Wordle board the AI is solving through tool calls.</p>
+                    </div>
+                    <span class="board-chip" id="boardChip">Idle</span>
+                  </header>
+                  <div class="board-grid" id="boardGrid" aria-label="Wordle board"></div>
+                  <div class="board-controls">
+                    <div class="mini-note" id="boardHelpText">The AI will inspect this board and submit guesses until it solves the puzzle or runs out of turns.</div>
+                  </div>
+                </section>
 
-              <section class="board-card">
-                <header>
-                  <div>
-                    <h3>AI Controls</h3>
-                    <p>The model uses Wordle tools against the board to solve the puzzle.</p>
+                <section class="board-card">
+                  <header>
+                    <div>
+                      <h3>AI Controls</h3>
+                      <p>The model uses Wordle tools against the board to solve the puzzle.</p>
+                    </div>
+                    <span class="board-chip" id="aiBoardChip">Idle</span>
+                  </header>
+                  <div class="board-controls">
+                    <div class="board-action-row">
+                      <button id="startAiButton" class="btn-primary" type="button">Start AI</button>
+                      <button id="stopAiButton" class="btn-danger" type="button" disabled>Stop AI</button>
+                    </div>
+                    <div class="action-log-shell">
+                      <div class="action-log-label">Action Log</div>
+                      <div id="actionLog" class="action-log empty" aria-live="polite">No AI actions yet.</div>
+                    </div>
                   </div>
-                  <span class="board-chip" id="aiBoardChip">Idle</span>
-                </header>
-                <div class="board-controls">
-                  <div class="board-action-row">
-                    <button id="startAiButton" class="btn-primary" type="button">Start AI</button>
-                    <button id="stopAiButton" class="btn-danger" type="button" disabled>Stop AI</button>
-                  </div>
-                  <div class="action-log-shell">
-                    <div class="action-log-label">Action Log</div>
-                    <div id="actionLog" class="action-log empty" aria-live="polite">No AI actions yet.</div>
-                  </div>
-                </div>
-              </section>
+                </section>
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
+
+          <section class="panel trace-panel">
+            <div class="panel-head">
+              <div>
+                <h2>Live Reasoning</h2>
+              </div>
+              <div id="liveTraceBytes" class="mini-note reasoning-bytes">(0 bytes)</div>
+            </div>
+            <div class="panel-body">
+              <div id="liveTraceSummary" class="mini-note">No live reasoning yet.</div>
+              <div id="liveTrace" class="live-trace empty" aria-live="polite">No live reasoning yet.</div>
+            </div>
+          </section>
+        </div>
       </div>
-
-      <section class="panel trace-panel">
-        <div class="panel-head">
-          <div>
-            <h2>Live Reasoning</h2>
-          </div>
-          <div id="liveTraceBytes" class="mini-note reasoning-bytes">(0 bytes)</div>
-        </div>
-        <div class="panel-body">
-          <div id="liveTraceSummary" class="mini-note">No live reasoning yet.</div>
-          <div id="liveTrace" class="live-trace empty" aria-live="polite">No live reasoning yet.</div>
-        </div>
-      </section>
 
       <section class="panel log-panel">
         <div class="panel-head">
@@ -1644,6 +1660,10 @@ How to play:
 
     function providerUsesExplicitModel(provider) {
       return provider === CONNECTION_PROVIDERS.OPENROUTER;
+    }
+
+    function buildModelCatalogSignature(config) {
+      return `${config.provider}|${config.endpoint}|${config.apiKey ? "auth" : "anon"}`;
     }
 
     function inferProviderFromEndpoint(endpoint) {
@@ -2524,6 +2544,50 @@ How to play:
         sentAuthorization: Boolean(config.apiKey),
         catalog,
       };
+    }
+
+    async function resolveActionLogModelLabel(strategy, signal) {
+      if (!strategy) {
+        return "Auto";
+      }
+
+      if (strategy.provider === CONNECTION_PROVIDERS.OPENROUTER) {
+        return strategy.requestedModel || strategy.resolvedModel || strategy.detectedModel || "Auto";
+      }
+
+      if (strategy.provider === CONNECTION_PROVIDERS.LLAMA_CPP) {
+        let serverModel = pickModelIdFromCatalog(strategy.catalog, {
+          provider: strategy.provider,
+          preferFreeModels: strategy.preferFreeModels,
+        }) || "";
+
+        if (!serverModel) {
+          const config = getConnectionConfig();
+          const cacheMatches = appState.modelCatalog
+            && appState.modelCatalogSignature === buildModelCatalogSignature(config);
+
+          if (cacheMatches) {
+            serverModel = pickModelIdFromCatalog(appState.modelCatalog, {
+              provider: strategy.provider,
+              preferFreeModels: strategy.preferFreeModels,
+            }) || "";
+          } else {
+            try {
+              const catalog = await fetchModelCatalog(signal, config);
+              serverModel = pickModelIdFromCatalog(catalog, {
+                provider: strategy.provider,
+                preferFreeModels: strategy.preferFreeModels,
+              }) || "";
+            } catch (error) {
+              serverModel = "";
+            }
+          }
+        }
+
+        return serverModel || strategy.resolvedModel || strategy.requestedModel || strategy.detectedModel || "Auto";
+      }
+
+      return strategy.resolvedModel || strategy.requestedModel || strategy.detectedModel || "Auto";
     }
 
     function canProbeThinkingToggle(strategy) {
@@ -3942,6 +4006,7 @@ How to play:
         return;
       }
 
+      resetActionLog();
       appState.aiRunning = true;
       appState.llmStopReason = "";
       appState.llmAbortController = new AbortController();
@@ -3961,7 +4026,8 @@ How to play:
           sendModel: Boolean(strategy.resolvedModel) || strategy.sendModel,
         };
 
-        appState.currentModelLabel = strategy.resolvedModel || strategy.detectedModel || "Auto";
+        appState.currentModelLabel = await resolveActionLogModelLabel(strategy, appState.llmAbortController.signal);
+        appendActionLog(`AI: ${appState.currentModelLabel} Started.`, "info");
         setConnectionStatus(
           `Running AI turn through ${escapeHtml(providerLabel(strategy.provider))}${appState.currentModelLabel !== "Auto" ? ` with ${escapeHtml(appState.currentModelLabel)}` : ""} via chat completions...`,
           "neutral"
